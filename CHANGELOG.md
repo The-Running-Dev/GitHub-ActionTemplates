@@ -6,6 +6,8 @@ section for its version.
 
 ## [Unreleased]
 
+## [2.4.1] - 2026-11-29
+
 ### Fixed
 - `infra-deploy` waits out a 404 on the deploy run for up to `find-timeout` instead of failing at
   once. A run id the dispatch has just returned can answer 404 for a moment before GitHub serves it,
