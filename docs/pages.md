@@ -124,9 +124,8 @@ A Vite app with its API address and a secret key:
       spa: true
       env: |
         VITE_API_URL=${{ vars.API_URL }}
-        VITE_SUPABASE_URL=${{ vars.SUPABASE_URL }}
     secrets:
-      BUILD_ENV: VITE_SUPABASE_ANON_KEY=${{ secrets.SUPABASE_ANON_KEY }}
+      BUILD_ENV: VITE_MAPS_KEY=${{ secrets.MAPS_KEY }}
 ```
 
 A site in `site/` that vendors its packages first, then exports and checks its content:
