@@ -21,6 +21,17 @@ $imagesText = Get-ActionInput 'images'
 $publicUrl = (Get-ActionInput 'public-url').TrimEnd('/')
 $healthPath = Get-ActionInput 'health-path' '/health/ready'
 $revision = (Get-ActionInput 'revision' $env:GITHUB_SHA).ToLowerInvariant()
+$evidencePath = Get-ActionInput 'evidence-path'
+
+# A stale sample from an earlier attempt goes first, so a run that fails before the probe leaves
+# no sample rather than an old one. Relative paths resolve against the step's working directory.
+$evidenceFile = $null
+if ($evidencePath) {
+    $evidenceFile = [System.IO.Path]::GetFullPath($evidencePath, (Get-Location).Path)
+    if (Test-Path -LiteralPath $evidenceFile -PathType Container) { throw "The evidence-path '$evidencePath' is a directory; give a file path." }
+    Remove-Item -LiteralPath $evidenceFile -Force -ErrorAction SilentlyContinue
+    if (Test-Path -LiteralPath $evidenceFile) { throw "The evidence-path '$evidencePath' has a file that cannot be replaced." }
+}
 
 function Get-Number([string] $Name, [string] $Default, [int] $Minimum) {
     $text = Get-ActionInput $Name $Default
@@ -65,7 +76,11 @@ if ($endpointIdText -notmatch '^[1-9]\d*$') { throw "The endpoint-id '$endpointI
 if ([bool] $accessId -ne [bool] $accessSecret) { throw 'Set both access-client-id and access-client-secret, or neither.' }
 if (-not (Test-BaseUrl $publicUrl)) { throw "The public-url '$publicUrl' must be https://host with no path." }
 if ($healthPath -notmatch '^/\S*$') { throw "The health-path '$healthPath' must start with '/'." }
-if ($revision -notmatch '^[0-9a-f]{40}([0-9a-f]{24})?$') { throw "The revision '$revision' must be a full commit SHA." }
+$fullRevision = '^[0-9a-f]{40}([0-9a-f]{24})?$'
+if ($revision -notmatch $fullRevision) { throw "The revision '$revision' must be a full commit SHA." }
+$healthUrl = "$publicUrl$healthPath"
+# The sample's only free-length field is the URL, so it is capped to keep the sample bounded.
+if ($evidenceFile -and $healthUrl.Length -gt 2048) { throw 'With evidence-path set, public-url and health-path together must be at most 2048 characters.' }
 
 $stackId = [int] $stackIdText
 $endpointId = [int] $endpointIdText
@@ -157,14 +172,49 @@ $client.Dispose()
 Write-Host "Portainer redeployed stack $stackId."
 Set-ActionOutput 'image' $reference
 
-$healthUrl = "$publicUrl$healthPath"
+# One sample per health answer, written before the step can fail on it, so a caller finds it after
+# a failed step without outputs. It holds what the action decided on, never the answer's body.
+function Write-Evidence([int] $Attempt, [DateTime] $ReceivedAt, [bool] $Final, $Code, [string] $Reported, [string] $Failure) {
+    $observed = if ($Reported) { $Reported.ToLowerInvariant() }
+    $state = if ($Failure) { $null } elseif (-not $Reported) { 'absent' } elseif ($observed -cmatch $fullRevision) { 'reported' } else { 'invalid' }
+    if ($state -ne 'reported') { $observed = $null }
+    $result = if ($Failure) { 'unavailable' } elseif ($Code -ne 200) { 'not-ready' } elseif (-not $observed) { 'missing-revision' } elseif ($observed -ceq $revision) { 'match' } else { 'mismatch' }
+    $sample = [ordered]@{
+        schemaVersion         = 1
+        producer              = 'portainer-deploy'
+        endpoint              = $healthUrl
+        expectedRevision      = $revision
+        receivedAt            = $ReceivedAt.ToString("yyyy-MM-dd'T'HH:mm:ss.fff'Z'", [cultureinfo]::InvariantCulture)
+        attempt               = $Attempt
+        final                 = $Final
+        available             = -not $Failure
+        unavailableReason     = if ($Failure) { $Failure.Substring(0, [math]::Min(128, $Failure.Length)) } else { $null }
+        httpStatus            = if ($Failure) { $null } else { [int] $Code }
+        observedRevision      = $observed
+        observedRevisionState = $state
+        result                = $result
+    }
+    # Written beside the target and moved over it, so a reader never sees half a sample.
+    $directory = [System.IO.Path]::GetDirectoryName($evidenceFile)
+    [void] [System.IO.Directory]::CreateDirectory($directory)
+    $partial = "$evidenceFile.partial"
+    [System.IO.File]::WriteAllText($partial, (ConvertTo-Json $sample -Compress), [System.Text.UTF8Encoding]::new($false))
+    [System.IO.File]::Move($partial, $evidenceFile, $true)
+}
+
 $deadline = [DateTime]::UtcNow.AddSeconds($healthTimeout)
 $last = 'no answer yet'
+$attempt = 0
 while ($true) {
+    $attempt++
+    $code = $null
+    $reported = $null
+    $failure = $null
+    $matched = $false
     try {
         $health = Invoke-WebRequest -Uri $healthUrl -SkipHttpErrorCheck -TimeoutSec $requestTimeout -ErrorAction Stop
+        $receivedAt = [DateTime]::UtcNow
         $code = [int] $health.StatusCode
-        $reported = $null
         try {
             $json = [System.Text.Json.JsonDocument]::Parse("$($health.Content)")
             $reported = (Get-Property $json.RootElement 'revision')?.ToString()
@@ -172,12 +222,19 @@ while ($true) {
         }
         catch { $reported = $null }
 
-        if ($code -eq 200 -and $reported -and $reported.ToLowerInvariant() -eq $revision) { break }
+        $matched = $code -eq 200 -and $reported -and $reported.ToLowerInvariant() -eq $revision
         $last = if ($reported) { "HTTP $code, revision $($reported.Substring(0, [math]::Min(12, $reported.Length)))" } else { "HTTP $code without a revision" }
     }
-    catch { $last = "no answer ($($_.Exception.GetType().Name))" }
+    catch {
+        $receivedAt = [DateTime]::UtcNow
+        $failure = $_.Exception.GetType().Name
+        $last = "no answer ($failure)"
+    }
 
-    if ([DateTime]::UtcNow.AddSeconds($healthInterval) -gt $deadline) {
+    $final = $matched -or [DateTime]::UtcNow.AddSeconds($healthInterval) -gt $deadline
+    if ($evidenceFile) { Write-Evidence $attempt $receivedAt $final $code $reported $failure }
+    if ($matched) { break }
+    if ($final) {
         throw "$healthUrl did not report $revision within $healthTimeout s (last: $last)."
     }
     Write-Host "$healthUrl answered $last; checking again in $healthInterval s."

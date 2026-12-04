@@ -66,6 +66,10 @@ inputs:
     description: Seconds between health checks.
     required: false
     default: '10'
+  evidence-path:
+    description: File to write the latest health sample to, as versioned JSON, after every health check, so it is there even when the step fails. Relative to the workspace. Empty writes nothing.
+    required: false
+    default: ''
 
 outputs:
   image:
@@ -98,4 +102,5 @@ runs:
         INPUT_REDEPLOY_TIMEOUT: ${{ inputs.redeploy-timeout }}
         INPUT_HEALTH_TIMEOUT: ${{ inputs.health-timeout }}
         INPUT_HEALTH_INTERVAL: ${{ inputs.health-interval }}
+        INPUT_EVIDENCE_PATH: ${{ inputs.evidence-path }}
       run: '& (Join-Path $env:GITHUB_ACTION_PATH portainer-deploy.ps1)'
