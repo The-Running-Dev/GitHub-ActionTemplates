@@ -6,6 +6,8 @@ section for its version.
 
 ## [Unreleased]
 
+## [2.5.0] - 2026-12-04
+
 ### Added
 - `portainer-deploy` `evidence-path`: after every health check the action writes the sample (expected
   and observed revision, HTTP status or no answer, receipt time) as versioned JSON to that file, so a
