@@ -6,6 +6,11 @@ section for its version.
 
 ## [Unreleased]
 
+### Added
+- `portainer-deploy` `evidence-path`: after every health check the action writes the sample (expected
+  and observed revision, HTTP status or no answer, receipt time) as versioned JSON to that file, so a
+  deploy workflow can keep it even when the step fails. Without the input nothing changes.
+
 ## [2.4.1] - 2026-11-29
 
 ### Fixed

@@ -26,6 +26,7 @@ BeforeAll {
                 Calls = [System.Collections.Concurrent.ConcurrentQueue[object]]::new()
                 Stack = (ConvertTo-Json @{ Env = $StartEnv; GitConfig = @{ ReferenceName = 'refs/heads/release'; Authentication = @{ Username = 'reader'; Password = '' } }; Option = @{ Prune = $true } } -Depth 5)
                 ReadStatus = 200; PutStatus = 200; Revision = $Sha; Redeployed = $false
+                HealthStatus = 200; HealthBody = $null
             })
         $listener = [System.Net.Sockets.TcpListener]::new([System.Net.IPAddress]::Loopback, 0)
         $listener.Start()
@@ -64,7 +65,8 @@ BeforeAll {
                         '^GET /health/ready$' {
                             # The old build answers until the redeploy, so a match proves the poll waited for it.
                             $reported = if ($state.Redeployed) { $state.Revision } else { $using:OldSha }
-                            200, "{`"status`":`"ready`",`"revision`":`"$reported`"}"
+                            $answer = if ($null -ne $state.HealthBody) { $state.HealthBody } else { "{`"status`":`"ready`",`"revision`":`"$reported`"}" }
+                            $state.HealthStatus, $answer
                         }
                         default { 404, '{}' }
                     }
@@ -84,7 +86,7 @@ BeforeAll {
         [pscustomobject]@{ Url = "http://127.0.0.1:$($listener.LocalEndpoint.Port)"; State = $state; Listener = $listener; Job = $job }
     }
 
-    function Invoke-Deploy($Fake, [hashtable] $Overrides = @{}) {
+    function Invoke-Deploy($Fake, [hashtable] $Overrides = @{}, [string] $WorkingDirectory = (Get-Location).Path) {
         $environment = @{
             INPUT_IMAGE = $Image; INPUT_DIGEST = $Digest; INPUT_PORTAINER_URL = $Fake.Url; INPUT_STACK_ID = '7'; INPUT_ENDPOINT_ID = '3'
             INPUT_API_KEY = $Token; INPUT_ACCESS_CLIENT_ID = $AccessId; INPUT_ACCESS_CLIENT_SECRET = $AccessSecret
@@ -92,7 +94,13 @@ BeforeAll {
             INPUT_REVISION = $Sha; INPUT_HEALTH_TIMEOUT = '3'; INPUT_HEALTH_INTERVAL = '1'
         }
         foreach ($name in $Overrides.Keys) { $environment[$name] = $Overrides[$name] }
-        Invoke-ActionScript $Script -Environment $environment
+        Invoke-ActionScript $Script -Environment $environment -WorkingDirectory $WorkingDirectory
+    }
+
+    # The evidence file as text (to check what it must not contain) and parsed.
+    function Read-Evidence([string] $Path) {
+        $text = Get-Content -LiteralPath $Path -Raw
+        [pscustomobject]@{ Text = $text; Sample = $text | ConvertFrom-Json -AsHashtable -DateKind String }
     }
 
     # The log with the mask commands removed: what a reader would see if masking failed.
@@ -299,5 +307,145 @@ Describe 'portainer-deploy' {
         $result.ExitCode | Should -Not -Be 0
         Get-Flat $result.Log | Should -Match 'Stack 7 is not a Git stack'
         @($Fake.State.Calls.ToArray() | Where-Object Method -EQ 'PUT').Count | Should -Be 0
+    }
+
+    Context 'evidence-path' {
+        BeforeEach {
+            $script:Work = Join-Path $TestDrive ([guid]::NewGuid())
+            New-Item -ItemType Directory -Path $Work | Out-Null
+            $script:Evidence = Join-Path $Work 'run-1' 'attempt-1' 'health-sample.json'
+        }
+
+        It 'records a matching sample with the normalized revision and nothing else from the answer' {
+            $Fake.State.Revision = $Sha.ToUpperInvariant()
+            $before = [DateTime]::UtcNow
+
+            $result = Invoke-Deploy $Fake @{ INPUT_EVIDENCE_PATH = $Evidence }
+
+            $result.ExitCode | Should -Be 0 -Because $result.Log
+            $written = Read-Evidence $Evidence
+            $sample = $written.Sample
+            $sample.schemaVersion | Should -Be 1
+            $sample.producer | Should -BeExactly 'portainer-deploy'
+            $sample.endpoint | Should -BeExactly "$($Fake.Url)/health/ready"
+            $sample.expectedRevision | Should -BeExactly $Sha
+            $sample.observedRevision | Should -BeExactly $Sha
+            $sample.observedRevisionState | Should -BeExactly 'reported'
+            $sample.available | Should -BeTrue
+            $sample.httpStatus | Should -Be 200
+            $sample.result | Should -BeExactly 'match'
+            $sample.unavailableReason | Should -BeNullOrEmpty
+            $sample.final | Should -BeTrue
+            $sample.attempt | Should -BeGreaterOrEqual 1
+            $sample.receivedAt | Should -Match '^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$'
+            $received = [DateTime]::Parse($sample.receivedAt, [cultureinfo]::InvariantCulture, 'AdjustToUniversal')
+            $received | Should -BeGreaterOrEqual $before.AddSeconds(-1)
+            $received | Should -BeLessOrEqual ([DateTime]::UtcNow)
+            @($sample.Keys) | Should -Be @('schemaVersion', 'producer', 'endpoint', 'expectedRevision', 'receivedAt', 'attempt', 'final', 'available', 'unavailableReason', 'httpStatus', 'observedRevision', 'observedRevisionState', 'result')
+            foreach ($secret in $Token, $AccessId, $AccessSecret, 'secret-pw-sentinel', '"status"') { $written.Text | Should -Not -Match ([regex]::Escape($secret)) }
+            $written.Text.Length | Should -BeLessThan 4096
+            Get-ChildItem -LiteralPath (Split-Path $Evidence) | ForEach-Object Name | Should -Be 'health-sample.json'
+        }
+
+        It 'keeps a mismatching sample after the step fails, at a path relative to the working directory' {
+            $Fake.State.Revision = 'd' * 40
+
+            $result = Invoke-Deploy $Fake @{ INPUT_EVIDENCE_PATH = 'out/health-sample.json'; INPUT_HEALTH_TIMEOUT = '2' } $Work
+
+            $result.ExitCode | Should -Not -Be 0
+            Get-Flat $result.Log | Should -Match "did not report $Sha within 2 s"
+            $sample = (Read-Evidence (Join-Path $Work 'out' 'health-sample.json')).Sample
+            $sample.result | Should -BeExactly 'mismatch'
+            $sample.expectedRevision | Should -BeExactly $Sha
+            $sample.observedRevision | Should -BeExactly ('d' * 40)
+            $sample.httpStatus | Should -Be 200
+            $sample.available | Should -BeTrue
+            $sample.final | Should -BeTrue
+        }
+
+        It 'keeps a non-200 answer as not-ready with the revision it reported' {
+            $Fake.State.HealthStatus = 503
+
+            $result = Invoke-Deploy $Fake @{ INPUT_EVIDENCE_PATH = $Evidence; INPUT_HEALTH_TIMEOUT = '2' }
+
+            $result.ExitCode | Should -Not -Be 0
+            $sample = (Read-Evidence $Evidence).Sample
+            $sample.result | Should -BeExactly 'not-ready'
+            $sample.httpStatus | Should -Be 503
+            $sample.observedRevision | Should -BeExactly $Sha
+            $sample.final | Should -BeTrue
+        }
+
+        It 'records <Name> without the response body' -ForEach @(
+            @{ Name = 'an answer that is not JSON'; Body = 'body-sentinel <html>'; State = 'absent' }
+            @{ Name = 'JSON without a revision'; Body = '{"status":"body-sentinel"}'; State = 'absent' }
+            @{ Name = 'a short revision'; Body = '{"revision":"abc123","note":"body-sentinel"}'; State = 'invalid' }
+            @{ Name = 'a revision that is not hex'; Body = "{`"revision`":`"$('z' * 40)`"}"; State = 'invalid' }
+        ) {
+            $Fake.State.HealthBody = $Body
+
+            $result = Invoke-Deploy $Fake @{ INPUT_EVIDENCE_PATH = $Evidence; INPUT_HEALTH_TIMEOUT = '2' }
+
+            $result.ExitCode | Should -Not -Be 0
+            $written = Read-Evidence $Evidence
+            $written.Sample.result | Should -BeExactly 'missing-revision'
+            $written.Sample.observedRevisionState | Should -BeExactly $State
+            $written.Sample.observedRevision | Should -BeNullOrEmpty
+            $written.Sample.httpStatus | Should -Be 200
+            $written.Text | Should -Not -Match 'body-sentinel|abc123|zzzz'
+        }
+
+        It 'marks the sample unavailable when the site does not answer' {
+            $result = Invoke-Deploy $Fake @{ INPUT_EVIDENCE_PATH = $Evidence; INPUT_PUBLIC_URL = 'http://127.0.0.1:9'; INPUT_HEALTH_TIMEOUT = '1'; INPUT_TIMEOUT = '2' }
+
+            $result.ExitCode | Should -Not -Be 0
+            Get-Flat $result.Log | Should -Match 'no answer'
+            $sample = (Read-Evidence $Evidence).Sample
+            $sample.available | Should -BeFalse
+            $sample.result | Should -BeExactly 'unavailable'
+            $sample.unavailableReason | Should -Match '^[A-Za-z]+$'
+            $sample.httpStatus | Should -BeNullOrEmpty
+            $sample.observedRevision | Should -BeNullOrEmpty
+            $sample.observedRevisionState | Should -BeNullOrEmpty
+            $sample.expectedRevision | Should -BeExactly $Sha
+            $sample.endpoint | Should -BeExactly 'http://127.0.0.1:9/health/ready'
+            $sample.final | Should -BeTrue
+        }
+
+        It 'removes a stale sample, so a run that fails before the probe leaves none' {
+            New-Item -ItemType Directory -Path (Split-Path $Evidence) -Force | Out-Null
+            Set-Content -LiteralPath $Evidence -Value '{"schemaVersion":1,"result":"match"}'
+            $Fake.State.ReadStatus = 401
+
+            $result = Invoke-Deploy $Fake @{ INPUT_EVIDENCE_PATH = $Evidence }
+
+            $result.ExitCode | Should -Not -Be 0
+            Test-Path -LiteralPath $Evidence | Should -BeFalse
+        }
+
+        It 'refuses a directory as the evidence path before calling Portainer' {
+            $result = Invoke-Deploy $Fake @{ INPUT_EVIDENCE_PATH = $Work }
+
+            $result.ExitCode | Should -Not -Be 0
+            Get-Flat $result.Log | Should -Match 'The evidence-path .* is a directory'
+            $Fake.State.Calls.Count | Should -Be 0
+        }
+
+        It 'refuses a health URL too long to bound the sample' {
+            $result = Invoke-Deploy $Fake @{ INPUT_EVIDENCE_PATH = $Evidence; INPUT_HEALTH_PATH = "/$('h' * 2100)" }
+
+            $result.ExitCode | Should -Not -Be 0
+            Get-Flat $result.Log | Should -Match 'at most 2048 characters'
+            $Fake.State.Calls.Count | Should -Be 0
+        }
+
+        It 'writes nothing and logs the same without an evidence path' {
+            $result = Invoke-Deploy $Fake @{} $Work
+
+            $result.ExitCode | Should -Be 0 -Because $result.Log
+            $result.Outputs['health-url'] | Should -Be "$($Fake.Url)/health/ready"
+            @(Get-ChildItem -LiteralPath $Work -Recurse -Force).Count | Should -Be 0
+            $result.Log | Should -Not -Match 'evidence|sample'
+        }
     }
 }
