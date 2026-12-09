@@ -42,6 +42,14 @@ not committed.
    | nuget.org, trusted publishing (recommended) | On nuget.org, add a trusted publishing policy for the repository and **your** workflow file (for example `release.yml`), not `dotnet.yml`. Set `nuget-user` to the nuget.org account, and `environment` when the policy names one. |
    | nuget.org or another feed, API key | `nuget-source: nuget.org` or the feed URL; store the key as the `NUGET_API_KEY` secret. |
 
+   New The-Running-Dev repositories follow one convention, so their policies all look the same:
+   the caller workflow is `.github/workflows/dotnet.yml`, the environment is `release`, and the
+   nuget.org account is `therunningdev`. The policy then names `dotnet.yml` (the caller, which
+   shares the name of this workflow) and `release`. A repository created with
+   `SubZeroDev.GitHub`'s `new-repository.ts --publish` gets the `release` environment, limited
+   to `main` and `v*` tags, and prints the policy to add. Existing repositories keep their own
+   workflow names and policies.
+
 4. With `github-release`, keep a `CHANGELOG.md` with a `## [x.y.z]` section for each release.
 5. Add the workflow ([examples/dotnet.yml](../examples/dotnet.yml)):
 
