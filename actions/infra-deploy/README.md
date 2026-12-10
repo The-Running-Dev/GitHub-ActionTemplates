@@ -22,6 +22,32 @@ deploy:
         token: ${{ secrets.INFRA_DISPATCH_TOKEN }}
 ```
 
+Instead of a personal token, the job can mint one for each deploy from a GitHub App that has only
+the repository permission Actions: read and write and is installed on the Infra repository alone.
+The token expires within the hour, so nothing long-lived is tied to one person's account. Scope it
+to the Infra repository with `owner` and `repositories`, and pass it as `token`; the action is the
+same:
+
+```yaml
+  steps:
+    - uses: actions/create-github-app-token@v3
+      id: infra
+      with:
+        client-id: ${{ vars.INFRA_DISPATCH_APP_CLIENT_ID }}
+        private-key: ${{ secrets.INFRA_DISPATCH_APP_KEY }}
+        owner: AbsoluteZeroDev
+        repositories: SubZeroDev.Infra
+        permission-actions: write
+    - uses: The-Running-Dev/GitHub-ActionTemplates/actions/infra-deploy@v2
+      with:
+        app: subzerodev-dashboard
+        digest: ${{ needs.container.outputs.digest }}
+        token: ${{ steps.infra.outputs.token }}
+```
+
+The Infra repository's `modules/app` (v2.8.0 or later) writes `INFRA_DISPATCH_APP_CLIENT_ID` and
+`INFRA_DISPATCH_APP_KEY` when it is given the App's Client ID and private key.
+
 - Dispatches `workflow` on `ref` of `infra-repository` with the inputs `app`, `digest` (or `images`), `revision`
   and `correlation`. When the dispatch answer carries a run id it is used; otherwise the run is
   found by its title, so the workflow must set `run-name: deploy <app> <correlation>`.
@@ -50,7 +76,7 @@ deploy:
 | `app` | | App name the Infra deploy workflow knows. |
 | `digest` | | Image digest, `sha256:` and 64 hex characters. Set this or `images`. |
 | `images` | | Several images, one `repository@sha256:digest` per line. Set this or `digest`. |
-| `token` | | Token with Actions write on the Infra repository only. |
+| `token` | | Token with Actions write on the Infra repository only: a fine-grained token, or a GitHub App token from `actions/create-github-app-token`. |
 | `revision` | `github.sha` | Commit the image was built from. |
 | `infra-repository` | `The-Running-Dev/SubZeroDev.Infra` | Repository that holds the deploy workflow. |
 | `workflow` | `deploy.yml` | Deploy workflow file. |
