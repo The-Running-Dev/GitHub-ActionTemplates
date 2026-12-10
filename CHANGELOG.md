@@ -6,6 +6,11 @@ section for its version.
 
 ## [Unreleased]
 
+### Removed
+- `scripts/Initialize-ReleaseSigningKey.ps1`. Release keys are set up by `Initialize-ReleaseKey.ps1` in
+  SubZeroDev.Automation, which reads each repository's `.github/release-keys.json` and also handles
+  updater package signing and deploy keys. Existing keys in `~/.keys` are reused unchanged.
+
 ### Changed
 - `infra-deploy` README shows dispatching with a short-lived GitHub App token from
   `actions/create-github-app-token`, scoped to the Infra repository, instead of a personal token. The
