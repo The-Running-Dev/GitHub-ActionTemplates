@@ -1,0 +1,68 @@
+name: npm verify published
+description: Download a published npm package from its registry and check that it is the archive that was released.
+author: The-Running-Dev
+
+inputs:
+  package:
+    description: Package name, such as `@the-running-dev/game-engine`.
+    required: true
+  version:
+    description: Published version to download. An exact version, not a range or dist-tag.
+    required: true
+  registry:
+    description: Registry URL. `https://npm.pkg.github.com` reads GitHub Packages.
+    required: false
+    default: https://registry.npmjs.org
+  token:
+    description: 'Registry token. GitHub Packages takes the workflow token, with packages read on the job. Empty reads anonymously.'
+    required: false
+    default: ''
+  expected-shasum:
+    description: SHA-1 the registry must report, as the publish step printed it. Empty skips the check.
+    required: false
+    default: ''
+  expected-integrity:
+    description: Subresource integrity string (`sha512-...`) the registry must report. Empty skips the check.
+    required: false
+    default: ''
+  expected-sha256:
+    description: SHA-256 the downloaded archive must have, as the release record states it. Empty skips the check.
+    required: false
+    default: ''
+  destination:
+    description: Folder the downloaded archive is written to, relative to the workspace.
+    required: false
+    default: dist-verify
+
+outputs:
+  tarball:
+    description: Downloaded archive, relative to the workspace.
+    value: ${{ steps.verify.outputs.tarball }}
+  shasum:
+    description: SHA-1 of the downloaded archive.
+    value: ${{ steps.verify.outputs.shasum }}
+  integrity:
+    description: Subresource integrity of the downloaded archive.
+    value: ${{ steps.verify.outputs.integrity }}
+  sha256:
+    description: SHA-256 of the downloaded archive.
+    value: ${{ steps.verify.outputs.sha256 }}
+  verified:
+    description: '`true` when every expected value that was given matched.'
+    value: ${{ steps.verify.outputs.verified }}
+
+runs:
+  using: composite
+  steps:
+    - id: verify
+      shell: pwsh
+      env:
+        INPUT_PACKAGE: ${{ inputs.package }}
+        INPUT_VERSION: ${{ inputs.version }}
+        INPUT_REGISTRY: ${{ inputs.registry }}
+        INPUT_EXPECTED_SHASUM: ${{ inputs.expected-shasum }}
+        INPUT_EXPECTED_INTEGRITY: ${{ inputs.expected-integrity }}
+        INPUT_EXPECTED_SHA256: ${{ inputs.expected-sha256 }}
+        INPUT_DESTINATION: ${{ inputs.destination }}
+        NODE_AUTH_TOKEN: ${{ inputs.token }}
+      run: '& (Join-Path $env:GITHUB_ACTION_PATH npm-verify-published.ps1)'
