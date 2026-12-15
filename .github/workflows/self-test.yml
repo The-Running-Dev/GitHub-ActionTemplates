@@ -188,8 +188,9 @@ jobs:
 
   electron-package:
     name: Electron package
+    if: github.ref_type != 'tag'
     permissions:
-      contents: read
+      contents: write
     uses: $/.github/workflows/electron-package.yml
     with:
       working-directory: tests/fixtures/electron-app
@@ -207,6 +208,7 @@ jobs:
   electron-release-files:
     name: Electron release files
     needs: electron-package
+    if: github.ref_type != 'tag'
     runs-on: ubuntu-latest
     permissions:
       contents: read
