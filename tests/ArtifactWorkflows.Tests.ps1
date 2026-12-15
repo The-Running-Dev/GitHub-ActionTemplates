@@ -70,7 +70,7 @@ Describe 'Direct artifact uploads have an explicit lifetime' {
                     $value = $retention.Groups[1].Value.Trim()
                     ($value -match '^\$\{\{.+\}\}$' -or
                         ($value -match '^\d{1,2}$' -and [int]$value -ge 1 -and [int]$value -le 90)) |
-                        Should -BeTrue -Because "$($file.Name) line $($i + 1) requires a policy output or a lifetime of 1–90 days"
+                        Should -BeTrue -Because "$($file.Name) line $($i + 1) requires a policy output or a lifetime of 1-90 days"
                 }
             }
         }
