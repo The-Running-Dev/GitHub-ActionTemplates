@@ -6,10 +6,7 @@ section for its version.
 
 ## [Unreleased]
 
-### Added
-- `npm-verify-published`: downloads a published npm package from its registry and fails unless the archive
-  matches the expected SHA-1, SHA-256 or sha512 integrity. On GitHub Packages it takes the workflow token,
-  so no personal access token is needed.
+## [2.6.0] - 2026-12-15
 
 ### Added
 - `npm-verify-published`: downloads a published npm package from its registry and fails unless the archive
