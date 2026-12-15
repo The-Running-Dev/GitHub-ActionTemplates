@@ -83,3 +83,43 @@ Policy validation accepts integer lifetimes from 1 to 90 days; the repository's 
 must also permit the selected lifetime. Optional upload failures do not turn failed tests
 green. Required transfer failures remain fatal, with a summary explaining the blocked handoff.
 Only stage allowlisted diagnostics; exclude secrets, signing keys and unrelated working files.
+
+## Standalone workflows and SubZeroDev consumer policy
+
+This policy also applies to direct `actions/upload-artifact` and
+`actions/upload-pages-artifact` steps in consuming repositories. Each upload
+must declare `retention-days`; do not rely on the repository-wide 90-day
+default. Select retention by the artifact's purpose, not by its file extension.
+
+| Class | Retention and lifecycle |
+|---|---|
+| Optional build binary | Disabled by default; 1 day for an explicitly requested download |
+| Required same-run handoff, including MSI/N+1 installers and container image archives | 1 day, or an explicitly documented longer approval window |
+| Routine test results | 3–7 days; default failure-only where practical |
+| Installed, upgrade, VM, deployment and other durable acceptance evidence | 30–90 days, or a documented shorter existing evidence window where the durable record is elsewhere |
+| Signed staging artifact needed for release publication or draft recovery | 90 days maximum unless the existing release-specific approval window is shorter; retain during recovery and export securely before expiry if recovery is still unresolved |
+| Published release assets and registry packages | Out of scope; never delete through Actions artifact cleanup |
+
+A same-run handoff may be removed immediately after **every** declared consumer
+succeeds and its required evidence artifacts are present and nonexpired. Scope
+deletion to the producer's artifact ID, current run ID, and exact artifact name;
+where available, require the evidence upload IDs as well. If the check or
+operation fails, retain the bounded TTL. Do not delete on failure, cancellation,
+or a fork PR. Use a separate job with only `actions: write` and no checkout or
+release credentials. A subsequent consumer-only retry after cleanup or expiry
+must rebuild its producer. Never use broad age-only or wildcard deletion for
+acceptance, diagnostics or recovery material.
+
+Signed staging is not disposable CI output. Remove an uploaded release copy only
+after the intended release is confirmed published with the exact expected asset
+set and verified SHA-256 contents, or after a digest-verified durable private
+archive has been confirmed. Failed or incomplete drafts retain their original
+signed bytes. A date or green build alone cannot authorize release cleanup.
+
+Do not globally shorten the organisation's workflow/log retention to one day:
+it also affects evidence. Use explicit per-artifact lifetimes instead. Existing
+artifacts retain their original expiry; historical cleanup must use an audited
+allowlist, verify run/evidence identity and archive irreplaceable material before
+deletion. Track current live bytes separately from accrued monthly storage; deletion
+does not reverse already accrued billing. Review repositories with high live
+artifact storage before changing plan or budget.
