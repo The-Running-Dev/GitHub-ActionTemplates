@@ -16,6 +16,7 @@ in every repository.
 | [`pages.yml`](docs/pages.md) | Builds a static site or single-page app with Node and deploys it to GitHub Pages, with the base path and build variables set. |
 | [`node-ci.yml`](docs/node-ci.md) | Runs a Node project's scripts on an OS × Node matrix, with test report, coverage gate and clean-tree check. |
 | [`pwsh-ci.yml`](docs/pwsh-ci.md) | Syntax-checks PowerShell files, optionally runs PSScriptAnalyzer, and runs Pester with coverage on each OS. |
+| [`electron-package.yml`](docs/electron-package.md) | Packages an Electron app on each OS, runs the repository's checks of the packages, and publishes them as one GitHub release from tags. |
 | [`npm-package.yml`](docs/npm-package.md) | Tests and packs an npm package, publishes it from tags (npmjs or GitHub Packages) and creates the GitHub release. |
 | [`container.yml`](docs/container.md) | Builds and smoke-tests an image, pushes the tested image from the branch tip and tags, and can redeploy through a webhook. |
 | [`dotnet.yml`](docs/dotnet.md) | Builds and tests a .NET solution on each OS with coverage, packs NuGet packages and publishes them from tags (GitHub Packages or nuget.org). |
@@ -52,6 +53,8 @@ Complete caller workflows are in [examples/](examples).
 | [`npm-pack`](actions/npm-pack/README.md) | Packs a Node project into a tarball, optionally stamping a computed version. |
 | [`npm-publish`](actions/npm-publish/README.md) | Publishes a tarball to npmjs or GitHub Packages with provenance and a dist-tag from the version. |
 | [`npm-verify-published`](actions/npm-verify-published/README.md) | Downloads a published npm package and checks it is the archive that was released. |
+| [`release-files`](actions/release-files/README.md) | Checks the files a release will carry: their count and the version named in update-metadata files. |
+| [`publish-release`](actions/publish-release/README.md) | Makes a draft GitHub release public. |
 | [`github-release`](actions/github-release/README.md) | Creates or updates the GitHub release for a tag with CHANGELOG notes and attachments. |
 | [`gates`](actions/gates/README.md) | Checks the committed [gates file](docs/gates.md) against the commands the workflows run. |
 | [`image-meta`](actions/image-meta/README.md) | Works out an image's tags (sha, version, latest and others) and OCI labels from the run. |

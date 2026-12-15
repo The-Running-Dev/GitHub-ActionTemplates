@@ -6,6 +6,14 @@ section for its version.
 
 ## [Unreleased]
 
+### Added
+- `electron-package.yml`: packages an Electron app on each operating system, runs the repository's own
+  checks of the packages (`post-package`), and on a tag creates the GitHub release as a draft with every
+  file attached, then publishes it.
+- `release-files`: checks the files a release will carry: their count and the version named in
+  update-metadata files such as electron-builder's `latest.yml`.
+- `publish-release`: makes a draft GitHub release public.
+
 ## [2.6.0] - 2026-12-15
 
 ### Added

@@ -1,0 +1,279 @@
+name: Electron package
+
+# Packages an Electron app on each operating system, runs the repository's own checks of the
+# packages it built, and on a version tag publishes them as one GitHub release. The release is
+# created as a draft with every file attached, then published, so a failed upload never leaves a
+# public release with files missing.
+#
+# The version comes from package.json; a tag must match it. No signing secret is used: signing
+# is switched off (`CSC_IDENTITY_AUTO_DISCOVERY=false`), and electron-builder's own ad-hoc macOS
+# signature needs none. The caller grants `contents: write`. See docs/electron-package.md.
+
+on:
+  workflow_call:
+    inputs:
+      upload-builds:
+        description: Keep an optional downloadable copy of the packages even without a release. Normally passed from a manual-dispatch input.
+        type: boolean
+        default: false
+      build-retention-days:
+        description: Days to keep explicitly requested optional packages (1-90).
+        type: number
+        default: 1
+      handoff-retention-days:
+        description: Days to keep packages required by the GitHub release (1-90); allow for approvals and delayed jobs.
+        type: number
+        default: 1
+      working-directory:
+        description: App folder, relative to the repository root.
+        type: string
+        default: .
+      os:
+        description: Runner labels as a JSON list, one package per label, e.g. `'["windows-latest", "ubuntu-latest"]'`.
+        type: string
+        default: '["windows-latest", "ubuntu-latest", "macos-latest"]'
+      node-version:
+        description: Node version for the build.
+        type: string
+        default: lts/*
+      cache:
+        description: setup-node dependency cache, `npm`. Empty turns caching off.
+        type: string
+        default: ''
+      cache-dependency-path:
+        description: Lockfile(s) for the cache key, from the repository root. Needed when the app is not at the root.
+        type: string
+        default: ''
+      package-manager:
+        description: '`npm`, `pnpm` or `yarn`. Empty detects it from the lockfile.'
+        type: string
+        default: ''
+      scripts:
+        description: package.json scripts that build and package the app, run in order, separated by spaces. They must leave the packages where `artifacts` looks.
+        type: string
+        default: package
+      setup:
+        description: package.json scripts run with `npm run` before the install, separated by spaces.
+        type: string
+        default: ''
+      pre-build:
+        description: Repository scripts run before the install on every runner, by path from the repository root, one per line. `.ps1` files run in PowerShell.
+        type: string
+        default: ''
+      post-package:
+        description: Repository scripts that check the packages, run on every runner after packaging, by path from the repository root, one per line. `.ps1` files run in PowerShell and can branch on `$IsWindows`, `$IsLinux` and `$IsMacOS`.
+        type: string
+        default: ''
+      artifacts:
+        description: Package files, from the repository root, one per line. These are what the release attaches.
+        type: string
+        default: |
+          out/*.exe
+          out/*.AppImage
+          out/*.dmg
+          out/latest*.yml
+      artifact-name:
+        description: Artifact name prefix; the runner OS is appended.
+        type: string
+        default: electron-package
+      github-release:
+        description: Create the GitHub release for a tag build, with the packages attached.
+        type: boolean
+        default: true
+      release-title:
+        description: Release title. Empty uses the tag.
+        type: string
+        default: ''
+      changelog:
+        description: CHANGELOG with the release notes, from the repository root. When the file exists, a tag build needs its section; when it does not, GitHub generates the notes.
+        type: string
+        default: CHANGELOG.md
+      expected-files:
+        description: Number of files the release must hold, across all runners. `0` skips the count.
+        type: number
+        default: 0
+      update-metadata:
+        description: Update-metadata files the release must hold (electron-builder `latest.yml`, `latest-linux.yml`), one per line. Each must name the tag's version. Empty skips the check.
+        type: string
+        default: ''
+      tag-prefix:
+        description: Prefix of release tags.
+        type: string
+        default: v
+      gates-file:
+        description: Gates file checked against the workflows that call this library (see docs/gates.md). Skipped when the file does not exist; empty turns the check off.
+        type: string
+        default: .github/gates.json
+      fetch-depth:
+        description: Commits to fetch; 0 fetches all history.
+        type: number
+        default: 1
+      submodules:
+        description: '`true`, `recursive` or `false`, as for actions/checkout.'
+        type: string
+        default: 'false'
+      timeout-minutes:
+        description: Timeout of each package job.
+        type: number
+        default: 30
+      utility-runs-on:
+        description: Runner label for the GitHub release job.
+        type: string
+        default: ubuntu-latest
+    outputs:
+      version:
+        description: App version that was packaged.
+        value: ${{ jobs.package.outputs.version }}
+      release-url:
+        description: GitHub release URL, empty when no release was created.
+        value: ${{ jobs.release.outputs.url }}
+
+permissions: {}
+
+jobs:
+  package:
+    name: Package (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: ${{ inputs.timeout-minutes }}
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        os: ${{ fromJSON(inputs.os) }}
+    # electron-builder skips signing in pull-request builds unless told otherwise, and a pull
+    # request must check what a tag would publish.
+    env:
+      CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+      CSC_FOR_PULL_REQUEST: 'true'
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+      is-tag: ${{ steps.context.outputs.is-tag }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: ${{ inputs.fetch-depth }}
+          submodules: ${{ inputs.submodules }}
+          persist-credentials: false
+
+      # Once per run: the check reads the caller's workflows, which no matrix entry changes.
+      - name: Gates
+        if: strategy.job-index == 0 && inputs.gates-file != '' && hashFiles(inputs.gates-file) != ''
+        uses: $/actions/gates
+        with:
+          file: ${{ inputs.gates-file }}
+
+      - name: Node
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: ${{ inputs.node-version }}
+          cache: ${{ inputs.cache }}
+          cache-dependency-path: ${{ inputs.cache-dependency-path }}
+          package-manager-cache: false
+
+      - name: Context
+        id: context
+        uses: $/actions/context
+
+      # The packages are named from package.json's version, so on a tag build this fails unless
+      # the tag matches it.
+      - name: Version
+        id: version
+        uses: $/actions/version
+        with:
+          strategy: manifest
+          manifest: package.json
+          tag-prefix: ${{ inputs.tag-prefix }}
+          working-directory: ${{ inputs.working-directory }}
+
+      - name: Pre-build
+        if: inputs.pre-build != ''
+        uses: $/actions/run-scripts
+        with:
+          scripts: ${{ inputs.pre-build }}
+
+      - name: Package
+        uses: $/actions/node-scripts
+        with:
+          path: ${{ inputs.working-directory }}
+          scripts: ${{ inputs.scripts }}
+          setup: ${{ inputs.setup }}
+          package-manager: ${{ inputs.package-manager }}
+
+      - name: Check the packages
+        if: inputs.post-package != ''
+        uses: $/actions/run-scripts
+        with:
+          scripts: ${{ inputs.post-package }}
+
+      - name: package-policy
+        id: package-policy
+        uses: $/actions/artifact-policy
+        with:
+          policy: ${{ inputs.upload-builds && 'always' || 'never' }}
+          required: ${{ inputs.github-release && steps.context.outputs.is-tag == 'true' }}
+          status: ${{ job.status }}
+          retention-days: ${{ inputs.build-retention-days }}
+          required-retention-days: ${{ inputs.handoff-retention-days }}
+
+      - name: Upload
+        id: upload-1
+        if: steps.package-policy.outputs.upload == 'true'
+        continue-on-error: ${{ steps.package-policy.outputs.required != 'true' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ${{ inputs.artifact-name }}-${{ runner.os }}
+          path: ${{ inputs.artifacts }}
+          retention-days: ${{ steps.package-policy.outputs.retention-days }}
+          if-no-files-found: error
+
+      - name: Artifact upload result
+        if: ${{ !cancelled() && steps.upload-1.outcome != 'skipped' && steps.upload-1.outcome != '' }}
+        uses: $/actions/artifact-result
+        with:
+          outcome: ${{ steps.upload-1.outcome }}
+          required: ${{ steps.package-policy.outputs.required }}
+
+  release:
+    name: GitHub release
+    needs: package
+    if: >-
+      inputs.github-release && needs.package.outputs.is-tag == 'true'
+    runs-on: ${{ inputs.utility-runs-on }}
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    outputs:
+      url: ${{ steps.publish.outputs.url }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: ${{ inputs.artifact-name }}-*
+          path: packages
+          merge-multiple: true
+
+      - name: Check the files
+        uses: $/actions/release-files
+        with:
+          path: packages
+          count: ${{ inputs.expected-files }}
+          metadata: ${{ inputs.update-metadata }}
+          tag-prefix: ${{ inputs.tag-prefix }}
+
+      - name: Release
+        id: release
+        uses: $/actions/github-release
+        with:
+          files: packages/*
+          changelog: ${{ inputs.changelog }}
+          tag-prefix: ${{ inputs.tag-prefix }}
+          title: ${{ inputs.release-title }}
+          draft: true
+
+      - name: Publish
+        id: publish
+        uses: $/actions/publish-release

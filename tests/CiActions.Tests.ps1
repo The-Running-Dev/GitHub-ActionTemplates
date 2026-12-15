@@ -688,3 +688,96 @@ Describe 'github-release' {
         $result.Gh | Should -BeNullOrEmpty
     }
 }
+
+Describe 'release-files' {
+    BeforeAll {
+        function New-PackageWorkspace([string] $Version = '1.4.0') {
+            $workspace = New-Workspace 'packages'
+            Set-File (Join-Path $workspace "packages/App-$Version.exe") 'exe'
+            Set-File (Join-Path $workspace "packages/App-$Version.dmg") 'dmg'
+            Set-File (Join-Path $workspace 'packages/latest.yml') "version: $Version`npath: App-$Version.exe"
+            Set-File (Join-Path $workspace 'packages/latest-linux.yml') "version: '$Version'`npath: App-$Version.AppImage"
+            return $workspace
+        }
+    }
+
+    It 'counts the files and checks the metadata against the tag' {
+        $result = Invoke-Action 'release-files' (New-PackageWorkspace) @{
+            INPUT_PATH = 'packages'; INPUT_COUNT = '4'; INPUT_METADATA = "latest.yml`nlatest-linux.yml"
+            GITHUB_REF_TYPE = 'tag'; GITHUB_REF_NAME = 'v1.4.0'
+        }
+
+        $result.ExitCode | Should -Be 0 -Because $result.Log
+        $result.Outputs['count'] | Should -Be '4'
+        $result.Outputs['version'] | Should -Be '1.4.0'
+        $result.Summary | Should -Match '4 file\(s\), metadata for 1\.4\.0'
+    }
+
+    It 'takes the version input over the tag and skips the count when it is 0' {
+        $result = Invoke-Action 'release-files' (New-PackageWorkspace '2.0.0-rc.1') @{ INPUT_PATH = 'packages'; INPUT_VERSION = '2.0.0-rc.1'; INPUT_METADATA = 'latest.yml'; INPUT_COUNT = '0' }
+
+        $result.ExitCode | Should -Be 0 -Because $result.Log
+        $result.Outputs['version'] | Should -Be '2.0.0-rc.1'
+    }
+
+    It 'fails when <Name>' -ForEach @(
+        @{ Name = 'the file count differs'; Environment = @{ INPUT_PATH = 'packages'; INPUT_COUNT = '5'; INPUT_VERSION = '1.4.0' }; Message = "Expected 5 file(s) in 'packages', found 4." }
+        @{ Name = 'a metadata file names another version'; Environment = @{ INPUT_PATH = 'packages'; INPUT_METADATA = 'latest.yml'; INPUT_VERSION = '1.5.0' }; Message = "The metadata file 'latest.yml' names '1.4.0', not '1.5.0'." }
+        @{ Name = 'a metadata file is missing'; Environment = @{ INPUT_PATH = 'packages'; INPUT_METADATA = 'latest-mac.yml'; INPUT_VERSION = '1.4.0' }; Message = "The metadata file 'latest-mac.yml' is not in 'packages'." }
+        @{ Name = 'the folder is missing'; Environment = @{ INPUT_PATH = 'nowhere'; INPUT_VERSION = '1.4.0' }; Message = "The path 'nowhere' does not exist." }
+        @{ Name = 'there is no tag or version'; Environment = @{ INPUT_PATH = 'packages' }; Message = "Set 'version', or run on a tag push." }
+    ) {
+        $result = Invoke-Action 'release-files' (New-PackageWorkspace) $Environment.Clone()
+
+        $result.ExitCode | Should -Not -Be 0
+        Get-Flat $result.Log | Should -Match ([regex]::Escape($Message))
+        $result.Outputs.Count | Should -Be 0
+    }
+
+    It 'fails when a metadata file has no version line' {
+        $workspace = New-PackageWorkspace
+        Set-File (Join-Path $workspace 'packages/latest.yml') 'path: App.exe'
+
+        $result = Invoke-Action 'release-files' $workspace @{ INPUT_PATH = 'packages'; INPUT_METADATA = 'latest.yml'; INPUT_VERSION = '1.4.0' }
+
+        $result.ExitCode | Should -Not -Be 0
+        Get-Flat $result.Log | Should -Match 'names no version'
+    }
+}
+
+Describe 'publish-release' {
+    BeforeAll {
+        function Invoke-Publish([hashtable] $Environment) {
+            $log = New-Workspace 'log'
+            $Environment['PATH'] = "$Stubs$([System.IO.Path]::PathSeparator)$env:PATH"
+            $Environment['STUB_LOG'] = $log
+            $Environment['STUB_RELEASE_EXISTS'] = 'true'
+            $result = Invoke-Action 'publish-release' (New-Workspace 'publish') $Environment
+            $gh = Join-Path $log 'gh.txt'
+            $result | Add-Member -NotePropertyName Gh -NotePropertyValue $(if (Test-Path $gh) { Get-Content $gh -Raw } else { '' }) -PassThru
+        }
+    }
+
+    It 'makes the release of the pushed tag public and reports its URL' {
+        $result = Invoke-Publish @{ GITHUB_REF_TYPE = 'tag'; GITHUB_REF_NAME = 'v1.4.0' }
+
+        $result.ExitCode | Should -Be 0 -Because $result.Log
+        $result.Gh | Should -Match 'release edit v1\.4\.0 --repo Octo-Org/Sample\.Repo --draft=false'
+        $result.Outputs['url'] | Should -Be 'https://github.com/Octo-Org/Sample.Repo/releases/tag/v1.4.0'
+    }
+
+    It 'takes the tag input' {
+        $result = Invoke-Publish @{ INPUT_TAG = 'v2.0.0' }
+
+        $result.ExitCode | Should -Be 0 -Because $result.Log
+        $result.Gh | Should -Match 'release edit v2\.0\.0 '
+    }
+
+    It 'fails without a tag' {
+        $result = Invoke-Publish @{}
+
+        $result.ExitCode | Should -Not -Be 0
+        Get-Flat $result.Log | Should -Match "Set 'tag', or run on a tag push"
+        $result.Gh | Should -BeNullOrEmpty
+    }
+}
