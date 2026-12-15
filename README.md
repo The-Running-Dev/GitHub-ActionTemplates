@@ -51,6 +51,7 @@ Complete caller workflows are in [examples/](examples).
 | [`needs-gate`](actions/needs-gate/README.md) | Fails when a needed job failed: one stable required check for a matrix. |
 | [`npm-pack`](actions/npm-pack/README.md) | Packs a Node project into a tarball, optionally stamping a computed version. |
 | [`npm-publish`](actions/npm-publish/README.md) | Publishes a tarball to npmjs or GitHub Packages with provenance and a dist-tag from the version. |
+| [`npm-verify-published`](actions/npm-verify-published/README.md) | Downloads a published npm package and checks it is the archive that was released. |
 | [`github-release`](actions/github-release/README.md) | Creates or updates the GitHub release for a tag with CHANGELOG notes and attachments. |
 | [`gates`](actions/gates/README.md) | Checks the committed [gates file](docs/gates.md) against the commands the workflows run. |
 | [`image-meta`](actions/image-meta/README.md) | Works out an image's tags (sha, version, latest and others) and OCI labels from the run. |

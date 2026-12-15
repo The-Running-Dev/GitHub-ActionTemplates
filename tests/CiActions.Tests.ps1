@@ -468,6 +468,83 @@ Describe 'npm-pack' {
     }
 }
 
+Describe 'npm-verify-published' {
+    BeforeAll {
+        $script:Source = New-Workspace 'source'
+        $lib = Join-Path $Source 'lib'
+        Copy-Item -Path (Join-Path $Fixtures 'npm-lib') -Destination $lib -Recurse
+        Push-Location $lib
+        try { npm pack --pack-destination $Source --silent | Out-Null } finally { Pop-Location }
+        $script:Archive = Get-ChildItem -LiteralPath $Source -Filter '*.tgz' | Select-Object -First 1
+        $script:Sha1 = [Convert]::ToHexString([System.Security.Cryptography.SHA1]::HashData([System.IO.File]::ReadAllBytes($Archive.FullName))).ToLowerInvariant()
+        $script:Sha256 = (Get-FileHash -LiteralPath $Archive.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
+        $script:Sri = 'sha512-' + [Convert]::ToBase64String([System.Security.Cryptography.SHA512]::HashData([System.IO.File]::ReadAllBytes($Archive.FullName)))
+
+        function Invoke-Verify([hashtable] $Environment) {
+            $workspace = New-Workspace 'verify'
+            $log = New-Workspace 'log'
+            $Environment['PATH'] = "$Stubs$([System.IO.Path]::PathSeparator)$env:PATH"
+            $Environment['STUB_LOG'] = $log
+            $Environment['STUB_PACK_SOURCE'] = $Archive.FullName
+            if (-not $Environment.ContainsKey('NODE_AUTH_TOKEN')) { $Environment['NODE_AUTH_TOKEN'] = '' }
+            if (-not $Environment.ContainsKey('INPUT_PACKAGE')) { $Environment['INPUT_PACKAGE'] = 'fixture-npm-lib' }
+            if (-not $Environment.ContainsKey('INPUT_VERSION')) { $Environment['INPUT_VERSION'] = '2.3.4' }
+            $result = Invoke-Action 'npm-verify-published' $workspace $Environment
+            $npm = Join-Path $log 'npm.txt'
+            $result | Add-Member -NotePropertyName Npm -NotePropertyValue $(if (Test-Path $npm) { Get-Content $npm -Raw } else { '' }) -PassThru
+        }
+    }
+
+    It 'passes when every expected digest matches' {
+        $result = Invoke-Verify @{ INPUT_REGISTRY = 'https://npm.pkg.github.com'; NODE_AUTH_TOKEN = 'secret-token'; INPUT_EXPECTED_SHASUM = $Sha1; INPUT_EXPECTED_SHA256 = $Sha256; INPUT_EXPECTED_INTEGRITY = $Sri }
+
+        $result.ExitCode | Should -Be 0 -Because $result.Log
+        $result.Outputs['verified'] | Should -Be 'true'
+        $result.Outputs['shasum'] | Should -Be $Sha1
+        $result.Outputs['sha256'] | Should -Be $Sha256
+        $result.Outputs['integrity'] | Should -Be $Sri
+        $result.Outputs['tarball'] | Should -Match '^dist-verify/.*\.tgz$'
+        $result.Npm | Should -Match '--registry https://npm\.pkg\.github\.com/ '
+        $result.Npm | Should -Match ([regex]::Escape('CONFIG: //npm.pkg.github.com/:_authToken=${NODE_AUTH_TOKEN}'))
+        $result.Npm | Should -Not -Match 'secret-token'
+        $result.Npm | Should -Match 'TOKEN: set'
+    }
+
+    It 'reads anonymously without a token' {
+        $result = Invoke-Verify @{ INPUT_EXPECTED_SHA256 = $Sha256 }
+
+        $result.ExitCode | Should -Be 0 -Because $result.Log
+        $result.Npm | Should -Not -Match '_authToken'
+        $result.Npm | Should -Match 'TOKEN: unset'
+    }
+
+    It 'fails and still reports the digests when <Name> differs' -ForEach @(
+        @{ Name = 'the shasum'; Key = 'INPUT_EXPECTED_SHASUM'; Value = ('0' * 40) }
+        @{ Name = 'the sha256'; Key = 'INPUT_EXPECTED_SHA256'; Value = ('0' * 64) }
+        @{ Name = 'the integrity'; Key = 'INPUT_EXPECTED_INTEGRITY'; Value = 'sha512-AAAA' }
+    ) {
+        $result = Invoke-Verify @{ $Key = $Value }
+
+        $result.ExitCode | Should -Not -Be 0
+        $result.Outputs['verified'] | Should -Be 'false'
+        $result.Outputs['sha256'] | Should -Be $Sha256
+        Get-Flat $result.Log | Should -Match 'is not the released archive'
+    }
+
+    It 'rejects <Name>' -ForEach @(
+        @{ Name = 'no expected digest'; Environment = @{}; Message = 'Set at least one of' }
+        @{ Name = 'an http registry'; Environment = @{ INPUT_REGISTRY = 'http://example.com'; INPUT_EXPECTED_SHA256 = ('a' * 64) }; Message = 'must be an https:// URL' }
+        @{ Name = 'a malformed shasum'; Environment = @{ INPUT_EXPECTED_SHASUM = 'abc' }; Message = '40 hexadecimal' }
+        @{ Name = 'a range as the version'; Environment = @{ INPUT_VERSION = '^2.0.0'; INPUT_EXPECTED_SHA256 = ('a' * 64) }; Message = 'not a valid semantic version' }
+        @{ Name = 'a different version from the registry'; Environment = @{ STUB_PACK_VERSION = '9.9.9'; INPUT_EXPECTED_SHA256 = ('a' * 64) }; Message = "returned version '9.9.9'" }
+    ) {
+        $result = Invoke-Verify $Environment.Clone()
+
+        $result.ExitCode | Should -Not -Be 0
+        Get-Flat $result.Log | Should -Match ([regex]::Escape($Message))
+    }
+}
+
 Describe 'npm-publish' {
     BeforeAll {
         # Real tarballs from the npm-lib fixture: a release and a prerelease.

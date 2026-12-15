@@ -6,6 +6,16 @@ section for its version.
 
 ## [Unreleased]
 
+### Added
+- `npm-verify-published`: downloads a published npm package from its registry and fails unless the archive
+  matches the expected SHA-1, SHA-256 or sha512 integrity. On GitHub Packages it takes the workflow token,
+  so no personal access token is needed.
+
+### Added
+- `npm-verify-published`: downloads a published npm package from its registry and fails unless the archive
+  matches the expected SHA-1, SHA-256 or sha512 integrity. On GitHub Packages it takes the workflow token,
+  so no personal access token is needed.
+
 ### Removed
 - `scripts/Initialize-ReleaseSigningKey.ps1`. Release keys are set up by `Initialize-ReleaseKey.ps1` in
   SubZeroDev.Automation, which reads each repository's `.github/release-keys.json` and also handles
