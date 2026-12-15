@@ -6,6 +6,8 @@ section for its version.
 
 ## [Unreleased]
 
+## [2.7.0] - 2026-12-15
+
 ### Added
 - `electron-package.yml`: packages an Electron app on each operating system, runs the repository's own
   checks of the packages (`post-package`), and on a tag creates the GitHub release as a draft with every
