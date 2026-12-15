@@ -44,3 +44,36 @@ Describe 'Default storage limits' {
         $workflow | Should -Match 'retention-days: \$\{\{ steps.site-policy.outputs.retention-days \}\}'
     }
 }
+
+Describe 'Direct artifact uploads have an explicit lifetime' {
+    It 'declares retention on every direct upload step in the template workflows' {
+        $uploads = 0
+        foreach ($file in Get-ChildItem -LiteralPath $WorkflowRoot -Filter '*.yml') {
+            $lines = @(Get-Content -LiteralPath $file.FullName)
+            for ($i = 0; $i -lt $lines.Count; $i++) {
+                $upload = [regex]::Match($lines[$i], '^(?<indent> *)(?<dash>- )?uses: *actions/upload-(?:artifact|pages-artifact)@')
+                if (-not $upload.Success) { continue }
+                $uploads++
+                $indent = $upload.Groups['indent'].Value.Length
+                if (-not $upload.Groups['dash'].Success) { $indent -= 2 }
+                $end = $i + 1
+                while ($end -lt $lines.Count) {
+                    $line = $lines[$end]
+                    if ($line.Trim() -and -not $line.TrimStart().StartsWith('#') -and
+                        ($line.Length - $line.TrimStart().Length) -le $indent) { break }
+                    $end++
+                }
+                $block = $lines[$i..($end - 1)] -join "`n"
+                $retention = [regex]::Match($block, "(?m)^ {$($indent + 4)}retention-days: *([^#\r\n]+)")
+                $retention.Success | Should -BeTrue -Because "$($file.Name) line $($i + 1) must not inherit the 90-day default"
+                if ($retention.Success) {
+                    $value = $retention.Groups[1].Value.Trim()
+                    ($value -match '^\$\{\{.+\}\}$' -or
+                        ($value -match '^\d{1,2}$' -and [int]$value -ge 1 -and [int]$value -le 90)) |
+                        Should -BeTrue -Because "$($file.Name) line $($i + 1) requires a policy output or a lifetime of 1–90 days"
+                }
+            }
+        }
+        $uploads | Should -BeGreaterThan 0
+    }
+}
