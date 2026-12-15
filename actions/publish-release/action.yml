@@ -1,0 +1,28 @@
+name: Publish release
+description: Publish a draft GitHub release, once every file is attached. A release that is already public is left as it is.
+author: The-Running-Dev
+
+inputs:
+  tag:
+    description: Release tag. Empty uses the tag that triggered the run.
+    required: false
+    default: ''
+  token:
+    description: 'Token for the GitHub CLI; needs `contents: write`.'
+    required: false
+    default: ${{ github.token }}
+
+outputs:
+  url:
+    description: Release page URL.
+    value: ${{ steps.publish.outputs.url }}
+
+runs:
+  using: composite
+  steps:
+    - id: publish
+      shell: pwsh
+      env:
+        INPUT_TAG: ${{ inputs.tag }}
+        GH_TOKEN: ${{ inputs.token }}
+      run: '& (Join-Path $env:GITHUB_ACTION_PATH publish-release.ps1)'

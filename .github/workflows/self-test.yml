@@ -186,6 +186,54 @@ jobs:
       artifact-name: ci-node
       artifact-required: true
 
+  electron-package:
+    name: Electron package
+    if: github.ref_type != 'tag'
+    permissions:
+      contents: write
+    uses: $/.github/workflows/electron-package.yml
+    with:
+      working-directory: tests/fixtures/electron-app
+      post-package: tests/fixtures/electron-app/Test-Package.ps1
+      artifacts: |
+        tests/fixtures/electron-app/out/*.exe
+        tests/fixtures/electron-app/out/*.AppImage
+        tests/fixtures/electron-app/out/*.dmg
+        tests/fixtures/electron-app/out/latest*.yml
+      artifact-name: ci-electron
+      upload-builds: true
+
+  # The release job of electron-package.yml runs only on a tag; this runs its file check against the
+  # packages the three runners built. The check fails on a wrong count or version.
+  electron-release-files:
+    name: Electron release files
+    needs: electron-package
+    if: github.ref_type != 'tag'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: ci-electron-*
+          path: packages
+          merge-multiple: true
+
+      - name: release-files
+        id: files
+        uses: $/actions/release-files
+        with:
+          path: packages
+          count: 5
+          metadata: |
+            latest.yml
+            latest-linux.yml
+          version: 1.0.0
+
   pwsh-ci:
     name: PowerShell CI
     permissions:

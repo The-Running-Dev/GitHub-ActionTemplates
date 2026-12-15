@@ -12,6 +12,24 @@ Describe 'Package consumers retain required transport' {
         $workflow | Should -Match 'upload-builds:\s+description:[^\r\n]+\s+type: boolean\s+default: false'
     }
 }
+Describe 'Electron package retains required transport' {
+    It 'uploads the packages for a tag release and treats a failed upload as fatal' {
+        $workflow = Get-Content (Join-Path $WorkflowRoot 'electron-package.yml') -Raw
+        $policy = [regex]::Match($workflow, '(?ms)^      - name: package-policy\r?\n.*?(?=^      - name: Upload)').Value
+        $policy | Should -Match 'required: \$\{\{ inputs.github-release && steps.context.outputs.is-tag == ''true'' \}\}'
+        $policy | Should -Match 'required-retention-days: \$\{\{ inputs.handoff-retention-days \}\}'
+        $workflow | Should -Match 'continue-on-error: \$\{\{ steps.package-policy.outputs.required != ''true'' \}\}'
+        $workflow | Should -Match 'if-no-files-found: error'
+        $workflow | Should -Match 'upload-builds:\s+description:[^\r\n]+\s+type: boolean\s+default: false'
+    }
+    It 'creates a draft release and publishes it only after the files are attached' {
+        $workflow = Get-Content (Join-Path $WorkflowRoot 'electron-package.yml') -Raw
+        $release = [regex]::Match($workflow, '(?ms)^  release:.*').Value
+        $release | Should -Match 'draft: true'
+        $release.IndexOf('actions/github-release') | Should -BeLessThan $release.IndexOf('actions/publish-release')
+        $release.IndexOf('actions/release-files') | Should -BeLessThan $release.IndexOf('actions/github-release')
+    }
+}
 Describe 'Default storage limits' {
     It 'disables Docker records on both build paths and keeps the required image archive' {
         $workflow = Get-Content (Join-Path $WorkflowRoot 'container.yml') -Raw

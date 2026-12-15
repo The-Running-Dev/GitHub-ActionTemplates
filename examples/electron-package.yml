@@ -1,0 +1,27 @@
+name: Release
+
+on:
+  push:
+    tags: ['v*']
+  pull_request:
+    branches: [main]
+    paths: [electron-builder.yml, package.json, package-lock.json]
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  release:
+    permissions:
+      contents: write
+    uses: The-Running-Dev/GitHub-ActionTemplates/.github/workflows/electron-package.yml@v2
+    with:
+      node-version: '24'
+      cache: npm
+      pre-build: ./build/Initialize-ElectronSandbox.ps1
+      post-package: ./build/Test-Package.ps1
+      expected-files: 5
+      update-metadata: |
+        latest.yml
+        latest-linux.yml
+      release-title: My App ${{ github.ref_name }}

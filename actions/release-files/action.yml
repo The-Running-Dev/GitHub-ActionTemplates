@@ -1,0 +1,45 @@
+name: Release files
+description: Check the files a release is about to publish. The number of files, and that each update-metadata file names the release version.
+author: The-Running-Dev
+
+inputs:
+  path:
+    description: Folder with the files, relative to the workspace.
+    required: true
+  count:
+    description: Number of files the folder must hold. Empty or `0` skips the count.
+    required: false
+    default: ''
+  metadata:
+    description: Update-metadata files (electron-builder `latest.yml`), relative to `path`, one per line. Each must contain `version:` with the release version.
+    required: false
+    default: ''
+  version:
+    description: Release version. Empty takes it from the tag that triggered the run, without `tag-prefix`.
+    required: false
+    default: ''
+  tag-prefix:
+    description: Prefix stripped from the tag to find the version.
+    required: false
+    default: v
+
+outputs:
+  count:
+    description: Number of files found.
+    value: ${{ steps.check.outputs.count }}
+  version:
+    description: The release version the metadata was checked against.
+    value: ${{ steps.check.outputs.version }}
+
+runs:
+  using: composite
+  steps:
+    - id: check
+      shell: pwsh
+      env:
+        INPUT_PATH: ${{ inputs.path }}
+        INPUT_COUNT: ${{ inputs.count }}
+        INPUT_METADATA: ${{ inputs.metadata }}
+        INPUT_VERSION: ${{ inputs.version }}
+        INPUT_TAG_PREFIX: ${{ inputs.tag-prefix }}
+      run: '& (Join-Path $env:GITHUB_ACTION_PATH release-files.ps1)'
