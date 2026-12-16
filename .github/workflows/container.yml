@@ -14,6 +14,10 @@ name: Container
 on:
   workflow_call:
     inputs:
+      artifact-managed:
+        description: Require central artifact policy. External callers without a policy must explicitly use false.
+        type: boolean
+        default: true
       upload-build-records:
         description: Upload optional Docker build records. Off by default to avoid hidden artifact storage.
         type: boolean
@@ -335,11 +339,22 @@ jobs:
       - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
 
       # Loaded into the runner's Docker so the smoke test runs the image that gets pushed.
+      - name: Resolve Docker build record policy
+        id: record-policy
+        uses: $/actions/artifact-policy
+        with:
+          classification: DockerBuildRecord
+          managed-policy: ${{ vars.SUBZERODEV_ARTIFACT_POLICY }}
+          managed: ${{ inputs.artifact-managed }}
+          requested: ${{ inputs.upload-build-records }}
+          status: ${{ job.status }}
+          retention-days: ${{ inputs.build-record-retention-days }}
+
       - name: Build
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         env:
-          DOCKER_BUILD_RECORD_UPLOAD: ${{ inputs.upload-build-records }}
-          DOCKER_BUILD_RECORD_RETENTION_DAYS: ${{ inputs.build-record-retention-days }}
+          DOCKER_BUILD_RECORD_UPLOAD: ${{ steps.record-policy.outputs.upload == 'true' && 'true' || 'false' }}
+          DOCKER_BUILD_RECORD_RETENTION_DAYS: ${{ steps.record-policy.outputs.retention-days }}
         with:
           context: ${{ inputs.context }}
           file: ${{ inputs.dockerfile }}
@@ -410,14 +425,17 @@ jobs:
           image: ${{ steps.context.outputs.image }}:${{ steps.context.outputs.sha }}
           path: ${{ runner.temp }}/ghat-image
 
-      - name: Upload
-        if: steps.archive.outcome == 'success'
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      - name: Upload tested image
+        if: ${{ !cancelled() && steps.archive.outcome == 'success' }}
+        uses: $/actions/artifact-upload
         with:
+          classification: IntermediateHandoff
           name: ${{ inputs.artifact-name || format('image-{0}', env.GHAT_CACHE_SCOPE) }}
-          path: ${{ runner.temp }}/ghat-image
-          retention-days: ${{ inputs.handoff-retention-days }}
-          if-no-files-found: error
+          status: ${{ job.status }}
+          managed-policy: ${{ vars.SUBZERODEV_ARTIFACT_POLICY }}
+          managed: ${{ inputs.artifact-managed }}
+          legacy-retention-days: ${{ inputs.handoff-retention-days }}
+          source-root: image-archive
 
   publish:
     name: Publish
@@ -509,13 +527,25 @@ jobs:
       - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
         if: steps.gate.outputs.publish == 'true' && env.GHAT_MULTI == 'true'
 
+      - name: Resolve Docker build record policy
+        id: record-policy
+        if: steps.gate.outputs.publish == 'true' && env.GHAT_MULTI == 'true'
+        uses: $/actions/artifact-policy
+        with:
+          classification: DockerBuildRecord
+          managed-policy: ${{ vars.SUBZERODEV_ARTIFACT_POLICY }}
+          managed: ${{ inputs.artifact-managed }}
+          requested: ${{ inputs.upload-build-records }}
+          status: ${{ job.status }}
+          retention-days: ${{ inputs.build-record-retention-days }}
+
       - name: Build and push
         id: build
         if: steps.gate.outputs.publish == 'true' && env.GHAT_MULTI == 'true'
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         env:
-          DOCKER_BUILD_RECORD_UPLOAD: ${{ inputs.upload-build-records }}
-          DOCKER_BUILD_RECORD_RETENTION_DAYS: ${{ inputs.build-record-retention-days }}
+          DOCKER_BUILD_RECORD_UPLOAD: ${{ steps.record-policy.outputs.upload == 'true' && 'true' || 'false' }}
+          DOCKER_BUILD_RECORD_RETENTION_DAYS: ${{ steps.record-policy.outputs.retention-days }}
         with:
           context: ${{ inputs.context }}
           file: ${{ inputs.dockerfile }}
