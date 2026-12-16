@@ -33,27 +33,33 @@ peeled annotated tag targets. [GitHub repository rename behavior](https://docs.g
    Use governance's read-only policy inventory during bootstrap. The release
    workflow runs on new version tags and updates the canonical major tag. The seed
    itself carries no tag and does not trigger a release.
-3. Generate a read-only target-scoped creation preview from the clean governance
-   checkout. Run this command against that seed checkout on the state host.
+3. Before planning creation, verify the trusted S3 check context and integration
+   and the sequence for publishing the approved policy binding. Use a clean
+   governance revision with the reviewed bootstrap commands. Run the creation
+   preview against the isolated seed checkout on the state host.
 
    ```powershell
-   node scripts/new-repository.ts --name SubZeroDev.GitHub.ActionTemplates --owner The-Running-Dev --visibility public --description 'Shared GitHub Actions and reusable workflows' --path $seedCheckout --plan-only
+   $seedSha = '242f7aa5b78fa9c0975b5936433505678e548472'
+   node scripts/new-repository.ts --name SubZeroDev.GitHub.ActionTemplates --owner The-Running-Dev --visibility public --description 'Shared GitHub Actions and reusable workflows' --required-check $trustedContextAndIntegration --path $seedCheckout --seed-head $seedSha --save-plan
    ```
 
-4. The preview currently discards its saved plan. A normal invocation plans again and
-   immediately applies the newly saved, internally guarded plan. Before live execution,
-   add or use a reviewed guard that retains the creation plan and verifies the approved
-   plan digest at apply time, with an independent saved-plan approval for Main
-   activation after the seed exists. Creation is limited to this repository and its
-   disabled Main ruleset. Activation is limited to making that same Main ruleset
-   active. Refuse drift or unrelated resource changes. Present the exact target,
-   reviewed plans and phase boundaries to Ben for explicit authorization. Merely
-   removing `--plan-only` skips the required approval of the applied plan.
-5. After approved creation, record the assigned repository ID and ruleset ID and seed
-   canonical `main` at the exact legacy SHA. Read back both IDs, default branch, SHA,
-   visibility and ruleset. Review and apply the scoped Main activation plan, then
-   submit the definition and adoption record via the governance guard. Submit the S2
-   slice as an ordinary PR in the canonical repository.
+4. Present the exact target, retained plan digest, prerequisite evidence and
+   recovery steps to Ben. After approval, repeat the creation command with
+   `--apply-plan $approvedCreationSha` in place of `--save-plan`. The guard
+   verifies vacancy and applies the retained plan, creates the disabled Main
+   ruleset, and seeds only the approved `main` ref. Record the assigned repository
+   and ruleset IDs and confirm the readbacks for identity, visibility and SHA.
+5. Submit the definition and adoption record via the governance guard. Confirm the
+   trusted check and the approved policy binding on the seeded repository. Preview
+   activation and present this separate retained plan for approval.
+
+   ```powershell
+   node scripts/new-repository.ts --name SubZeroDev.GitHub.ActionTemplates --owner The-Running-Dev --activate-main --seed-head $canonicalMainSha --save-plan
+   ```
+
+   After approval replace `--save-plan` with `--apply-plan $approvedActivationSha`.
+   Verify that the exact Main ruleset is active with the approved check, then submit
+   the S2 slice as an ordinary PR in the canonical repository.
 6. Design the canonical CI bootstrap with S3. Use a fixture-only canary to exercise the
    exact S2 implementation and the trusted checker before production binding. The
    canonical self-test expects managed policy based on repository identity. The
