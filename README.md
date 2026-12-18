@@ -7,7 +7,8 @@ in every repository.
 
 Managed callers use the canonical repository and an approved full commit SHA. Existing v1
 and v2 examples in this guide refer to the legacy repository. See the [artifact storage
-contract](docs/artifact-storage.md) and [repository bootstrap plan](docs/artifact-policy-bootstrap.md).
+contract](docs/artifact-storage.md), [policy checker](docs/artifact-policy-gate.md), and
+[repository bootstrap plan](docs/artifact-policy-bootstrap.md).
 
 ## Workflows
 
