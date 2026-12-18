@@ -170,7 +170,7 @@ Describe 'pages-check' {
         @{ Name = 'for a missing folder'; Files = @(); Environment = @{ INPUT_PATH = 'dist' }; Message = 'does not exist' }
         @{ Name = 'for an empty folder'; Files = @('dist/'); Environment = @{ INPUT_PATH = 'dist' }; Message = 'is empty' }
         @{ Name = 'for a single-page app without index.html'; Files = @('dist/a.html'); Environment = @{ INPUT_PATH = 'dist'; INPUT_SPA = 'true' }; Message = 'no index\.html' }
-        @{ Name = 'for a folder outside the workspace'; Files = @(); Environment = @{ INPUT_PATH = '../elsewhere' }; Message = 'must be inside the workspace' }
+        @{ Name = 'for a folder outside the workspace'; Files = @(); Environment = @{ INPUT_PATH = '../elsewhere' }; Message = 'must\s+be\s+inside\s+the\s+workspace' }
     ) {
         $workspace = New-Workspace 'bad'
         foreach ($file in $Files) {

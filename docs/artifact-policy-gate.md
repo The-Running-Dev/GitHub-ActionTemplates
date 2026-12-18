@@ -8,8 +8,8 @@ without workflows when its published policy matches the approved digest.
 ## Trusted inputs
 
 The host runs the checker and its lockfile dependencies from an approved commit, with Node.js
-24, PowerShell 7.2 or newer and Git 2.43 or newer. It fetches the candidate into a fresh Git
-object store with repository read access. It supplies the pull request's current head SHA and
+24, PowerShell 7.2 or newer and Git with `--no-lazy-fetch` support. It fetches the candidate
+into a fresh Git object store with repository read access. It supplies the pull request's current head SHA and
 the base repository's full name and numeric ID from GitHub. It reads
 `SUBZERODEV_ARTIFACT_POLICY` from that repository and supplies it to the process. Keep the
 profile, checker, process configuration and credentials outside the candidate directory.

@@ -5,15 +5,17 @@
 | Governance | `The-Running-Dev/SubZeroDev.GitHub` S1 merge `9ef8796a7f8ed801b387423720f3e057cd7711f6` |
 | Target | Public `The-Running-Dev/SubZeroDev.GitHub.ActionTemplates`, owner ID `403682` |
 | Source | Public `The-Running-Dev/GitHub-ActionTemplates`, repository ID `1049812876` |
-| Seed | `refs/heads/main` at `242f7aa5b78fa9c0975b5936433505678e548472` |
+| Legacy baseline | `refs/heads/main` at `242f7aa5b78fa9c0975b5936433505678e548472` |
+| Seed candidate | Reviewed exact commit from `slice/artifact-policy-s3`, including governed transports and checker |
 | Legacy policy PR | [#74](https://github.com/The-Running-Dev/GitHub-ActionTemplates/pull/74) at `266a2d2764a040b3fe7caae2015f613202ee3198` |
 
 The authenticated inventory returned HTTP 404 for the exact target on 2026-12-16.
 Reconfirm vacancy and create permission with the state-host identity before planning.
 GitHub requires Actions consumers to use the exact providing repository name. The old
 endpoint keeps its branches, tags, issues, PRs and releases. Seed only the canonical
-`main` ref with its existing commit ancestry. The legacy inventory below includes
-peeled annotated tag targets. [GitHub repository rename behavior](https://docs.github.com/en/repositories/creating-and-managing-repositories/renaming-a-repository)
+`main` ref with the reviewed migration commit and its inherited ancestry. The legacy
+baseline contains native uploads and fails the gate. The legacy inventory below
+includes peeled annotated tag targets. [GitHub repository rename behavior](https://docs.github.com/en/repositories/creating-and-managing-repositories/renaming-a-repository)
 
 ## Preparation and approval
 
@@ -23,23 +25,24 @@ peeled annotated tag targets. [GitHub repository rename behavior](https://docs.g
    `npm run check:adoption` and inspect the target across definitions, adoptions,
    exclusions, progress records and GitHub. Read actual native retention and account
    ceilings before any policy binding.
-2. Verify a fresh, isolated seed checkout has exactly the SHA above at local
-   `refs/heads/main`. Clone only the `main` branch with `--single-branch --no-tags`,
-   then remove the seed checkout's `origin` remote. Review the inherited push workflows
-   for that commit before any push. Keep the S2 slice checkout separate.
-   The seed's `lint.yml` and `self-test.yml` run on the initial `main` push. The
-   inherited weekly `drift.yml` requires a canonical `vX.Y.Z` tag, so its reports
-   are unavailable until a separately approved release establishes that baseline.
-   Use governance's read-only policy inventory during bootstrap. The release
-   workflow runs on new version tags and updates the canonical major tag. The seed
-   itself carries no tag and does not trigger a release.
+2. Verify the migration commit in a separately approved fixture and record the
+   exact commit and tree, the source of the trusted check and the independent review.
+   Clone the reviewed local slice branch with `--single-branch --no-tags` into an
+   isolated seed checkout. Rename that checkout's branch to `main`, remove its
+   `origin` and confirm `refs/heads/main` points to the exact reviewed commit.
+   Review the initial `main` push workflows at that commit. `lint.yml` runs
+   immediately and the managed path in `self-test.yml` requires its central policy
+   value. The initial self-test can fail closed until the repository is bound.
+   Rerun and verify it after binding. Use governance's read-only policy inventory
+   until a separately approved release establishes a canonical drift tag. The
+   single-branch seed contains no refs that trigger publication.
 3. Before planning creation, verify the trusted S3 check context and integration
    and the sequence for publishing the approved policy binding. Use a clean
    governance revision with the reviewed bootstrap commands. Run the creation
    preview against the isolated seed checkout on the state host.
 
    ```powershell
-   $seedSha = '242f7aa5b78fa9c0975b5936433505678e548472'
+   $seedSha = git -C $seedCheckout rev-parse --verify refs/heads/main
    node scripts/new-repository.ts --name SubZeroDev.GitHub.ActionTemplates --owner The-Running-Dev --visibility public --description 'Shared GitHub Actions and reusable workflows' --required-check $trustedContextAndIntegration --path $seedCheckout --seed-head $seedSha --save-plan
    ```
 
@@ -49,23 +52,23 @@ peeled annotated tag targets. [GitHub repository rename behavior](https://docs.g
    verifies vacancy and applies the retained plan, creates the disabled Main
    ruleset, and seeds only the approved `main` ref. Record the assigned repository
    and ruleset IDs and confirm the readbacks for identity, visibility and SHA.
-5. Submit the definition and adoption record via the governance guard. Confirm the
-   trusted check and the approved policy binding on the seeded repository. Preview
-   activation and present this separate retained plan for approval.
+5. Submit the definition and adoption record via the governance guard. Use the assigned
+   canonical repository ID for the reviewed policy binding and the trusted checker
+   profile. Confirm the exact live policy digest, a successful canonical self-test
+   and a trusted result for the seed and an exact-head compliant fixture PR. Verify
+   the disabled Main ruleset carries the approved check and integration ID. Keep the
+   disabled period limited to bootstrap. Preview activation and present this separate
+   retained plan for approval.
 
    ```powershell
    node scripts/new-repository.ts --name SubZeroDev.GitHub.ActionTemplates --owner The-Running-Dev --activate-main --seed-head $canonicalMainSha --save-plan
    ```
 
    After approval replace `--save-plan` with `--apply-plan $approvedActivationSha`.
-   Verify that the exact Main ruleset is active with the approved check, then submit
-   the S2 slice as an ordinary PR in the canonical repository.
-6. Design the canonical CI bootstrap with S3. Use a fixture-only canary to exercise the
-   exact S2 implementation and the trusted checker before production binding. The
-   canonical self-test expects managed policy based on repository identity. The
-   approved binding and protected check must take effect together at first activation.
-   Record the exact hosted template ref and evidence before migrating any caller.
-   Legacy adoption and native retention changes each need their own reviewed scope.
+   Verify that the exact Main ruleset is active with the approved check. Prove that a
+   compliant fixture PR can pass and a blocking fixture cannot merge. Record the
+   exact hosted template ref and evidence before migrating any caller. Legacy
+   adoption and native retention changes each need their own reviewed scope.
 
 ## Verification and recovery
 
@@ -87,8 +90,8 @@ peeled annotated tag targets. [GitHub repository rename behavior](https://docs.g
 
 ## Legacy ref inventory
 
-Measured on 2026-12-16. Only the listed legacy `refs/heads/main` maps to canonical
-`refs/heads/main` for the seed. All refs shown remain at their original endpoint.
+Measured on 2026-12-16. The reviewed seed extends the listed legacy `refs/heads/main`.
+All refs shown remain at their original endpoint.
 
 ```text
 266a2d2764a040b3fe7caae2015f613202ee3198 refs/heads/ci/artifact-retention-policy
