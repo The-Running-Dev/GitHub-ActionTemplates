@@ -65,6 +65,7 @@ Complete caller workflows are in [examples/](examples).
 | [`webhook-deploy`](actions/webhook-deploy/README.md) | Calls a redeploy webhook with retries, then waits until a health URL serves the new build. |
 | [`portainer-deploy`](actions/portainer-deploy/README.md) | Pins a Portainer Git stack's image variable to a digest, redeploys it, then waits until the site reports the commit. |
 | [`infra-deploy`](actions/infra-deploy/README.md) | Asks the Infra repository to deploy an image digest, waits for that run and mirrors its result, so Portainer secrets stay in Infra. |
+| [`tofu`](actions/tofu/README.md) | Plans an OpenTofu root into a saved plan shown in the job summary, or applies such a plan exactly as it was made. |
 | [`nuget-feed`](actions/nuget-feed/README.md) | Adds private NuGet feeds and their credentials to the NuGet config, with the token read from the environment. |
 | [`dotnet-test`](actions/dotnet-test/README.md) | Restores, builds and tests a .NET solution, with TRX results and merged coverlet coverage. |
 | [`dotnet-pack`](actions/dotnet-pack/README.md) | Packs a .NET solution into NuGet packages with a computed version, in a deterministic CI build. |
