@@ -43,7 +43,7 @@ exit 0
         Invoke-ActionScript $script:Script -Environment $environment -WorkingDirectory $Workspace
     }
 
-    function Get-Calls([string] $Workspace) {
+    function Get-CallLog([string] $Workspace) {
         $log = Join-Path $Workspace 'calls.log'
         if (Test-Path -LiteralPath $log) { @(Get-Content -LiteralPath $log) } else { @() }
     }
@@ -63,7 +63,7 @@ Describe 'tofu' {
         $result.Outputs['changes'] | Should -BeExactly 'true'
         $result.Outputs['plan-file'] | Should -Be (Join-Path $workspace 'deploy' 'tofu.tfplan')
         $result.Summary | Should -Match 'terraform_data'
-        $calls = Get-Calls $workspace
+        $calls = Get-CallLog $workspace
         $calls[0] | Should -Match '^init -input=false -lockfile=readonly \|'
         $calls[1] | Should -Match '^plan -input=false -detailed-exitcode -out=\S+tofu\.tfplan -var-file=\S+settings\.tfvars\.json \|'
         $calls[1] | Should -Match 'input=0$'
@@ -77,7 +77,7 @@ Describe 'tofu' {
         $result.ExitCode | Should -Be 0 -Because $result.Log
         $result.Outputs['changes'] | Should -BeExactly 'false'
         $result.Summary | Should -Match 'No changes'
-        (Get-Calls $workspace) | Where-Object { $_ -like 'show *' } | Should -BeNullOrEmpty
+        (Get-CallLog $workspace) | Where-Object { $_ -like 'show *' } | Should -BeNullOrEmpty
     }
 
     It 'leaves the summary out when summary is false' {
@@ -102,7 +102,7 @@ Describe 'tofu' {
         $result = Invoke-Tofu $workspace @{ command = 'apply'; 'plan-file' = 'settings.tfplan'; 'var-files' = 'settings.tfvars.json' }
 
         $result.ExitCode | Should -Be 0 -Because $result.Log
-        $calls = Get-Calls $workspace
+        $calls = Get-CallLog $workspace
         $calls.Count | Should -Be 2
         $calls[1] | Should -Match '^apply -input=false \S+settings\.tfplan \|'
         $calls[1] | Should -Not -Match 'var-file'
@@ -114,7 +114,7 @@ Describe 'tofu' {
 
         $result.ExitCode | Should -Not -Be 0
         $result.Log | Should -Match 'download the plan before apply'
-        (Get-Calls $workspace) | Where-Object { $_ -like 'apply *' } | Should -BeNullOrEmpty
+        (Get-CallLog $workspace) | Where-Object { $_ -like 'apply *' } | Should -BeNullOrEmpty
     }
 
     It 'fails when apply fails' {
@@ -132,7 +132,7 @@ Describe 'tofu' {
 
         $result.ExitCode | Should -Be 0 -Because $result.Log
         Get-Content -LiteralPath (Join-Path $workspace 'backend.hcl') -Raw | Should -Match 'bucket = "state"'
-        $backend = ((Get-Calls $workspace)[0] -split ' ' | Where-Object { $_ -like '-backend-config=*' }).Substring(16)
+        $backend = ((Get-CallLog $workspace)[0] -split ' ' | Where-Object { $_ -like '-backend-config=*' }).Substring(16)
         Test-Path -LiteralPath $backend | Should -BeFalse
     }
 
@@ -141,7 +141,7 @@ Describe 'tofu' {
         $result = Invoke-Tofu $workspace @{ 'git-token' = $script:Token }
 
         $result.ExitCode | Should -Be 0 -Because $result.Log
-        (Get-Calls $workspace)[0] | Should -Match ([regex]::Escape("git=url.https://x-access-token:$($script:Token)@github.com/.insteadOf"))
+        (Get-CallLog $workspace)[0] | Should -Match ([regex]::Escape("git=url.https://x-access-token:$($script:Token)@github.com/.insteadOf"))
         $result.Log | Should -Match ([regex]::Escape("::add-mask::$($script:Token)"))
         ($result.Log -split "`n" | Where-Object { $_ -match [regex]::Escape($script:Token) -and $_ -notmatch '::add-mask::' }) | Should -BeNullOrEmpty
     }
@@ -161,7 +161,7 @@ Describe 'tofu' {
 
         $result.ExitCode | Should -Not -Be 0
         $result.Log | Should -Match 'must be a JSON object'
-        Get-Calls $workspace | Should -BeNullOrEmpty
+        Get-CallLog $workspace | Should -BeNullOrEmpty
     }
 
     It 'refuses an unknown command' {
@@ -170,7 +170,7 @@ Describe 'tofu' {
 
         $result.ExitCode | Should -Not -Be 0
         $result.Log | Should -Match 'must be plan or apply'
-        Get-Calls $workspace | Should -BeNullOrEmpty
+        Get-CallLog $workspace | Should -BeNullOrEmpty
     }
 
     It 'refuses a path outside the workspace' -ForEach @(
@@ -183,7 +183,7 @@ Describe 'tofu' {
 
         $result.ExitCode | Should -Not -Be 0
         $result.Log | Should -Match 'must be inside the workspace'
-        Get-Calls $workspace | Should -BeNullOrEmpty
+        Get-CallLog $workspace | Should -BeNullOrEmpty
     }
 
     It 'refuses a var-file that does not exist' {
