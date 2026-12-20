@@ -10,6 +10,12 @@ section for its version.
 - `tofu`: plans an OpenTofu root into a saved plan file with the plan in the job summary and a `changes`
   output, or applies such a plan exactly as it was made. Installs OpenTofu, writes `backend-config` to a
   temporary file, reads private module sources with `git-token`, and masks each value of `mask-json`.
+- `settings.yml`: plans an app's OpenTofu settings root, waits on an approval environment, and applies the
+  saved plan. Credentials are the caller's environment secrets; GitHub writes use one-hour Infra dispatch
+  App tokens, each limited to one repository and the permissions it needs.
+- `settings-bootstrap.yml` and the `settings-bootstrap` action: move a running Portainer stack's settings to
+  `settings.yml`, splitting them into a public settings file and one JSON secret, and create the approval
+  environment. Without `write` they only list the split.
 
 ## [2.7.0] - 2026-12-15
 

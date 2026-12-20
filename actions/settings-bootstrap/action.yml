@@ -1,0 +1,109 @@
+name: Settings bootstrap
+description: Moves a running Portainer stack's settings to a settings deploy in CI, splitting them into a public settings file and one JSON secret, and creates the approval environment.
+author: The-Running-Dev
+
+inputs:
+  portainer-url:
+    description: Portainer base URL, for example `https://containers.example.com`. HTTPS only.
+    required: true
+  stack-id:
+    description: Portainer stack ID to read.
+    required: true
+  stack-name:
+    description: Name the stack must have; a guard against the wrong ID.
+    required: true
+  api-key:
+    description: Portainer API key. Pass it from a secret; it is masked and never printed.
+    required: true
+  access-client-id:
+    description: Cloudflare Access service token ID, when Portainer sits behind Access.
+    required: false
+    default: ''
+  access-client-secret:
+    description: Cloudflare Access service token secret.
+    required: false
+    default: ''
+  plain-names:
+    description: Setting names that go to the public settings file, one per line. Every other name is a secret. A name that looks like a secret (PASSWORD, SECRET, TOKEN, PRIVATE, ending in _KEY) stays secret even when listed.
+    required: true
+  skip-names:
+    description: Names owned elsewhere (an image variable deploys set, a value OpenTofu generates), one per line. Left out of both.
+    required: false
+    default: ''
+  required-secrets:
+    description: Names that must be among the secrets, one per line; the run fails without them.
+    required: false
+    default: ''
+  settings-file:
+    description: Public settings file to write, relative to the workspace, as a JSON object with one `env` map.
+    required: false
+    default: deploy/production.tfvars.json
+  secret-name:
+    description: Environment secret that receives the secret settings as one JSON object.
+    required: false
+    default: STACK_SECRETS
+  environment:
+    description: Environment that holds the credentials and receives `secret-name`. It must already exist.
+    required: false
+    default: infrastructure
+  approval-environment:
+    description: Environment to create as the approval gate (default branch only, `reviewer-id` required).
+    required: false
+    default: infrastructure-approval
+  reviewer-id:
+    description: GitHub user ID of the approval reviewer. Required with `write`.
+    required: false
+    default: ''
+  branch:
+    description: The only branch both environments admit.
+    required: false
+    default: main
+  write:
+    description: "'true' creates the approval environment, stores the secret and writes the settings file. Otherwise only the names in each group are listed."
+    required: false
+    default: 'false'
+  push-branch:
+    description: With `write`, commit the settings file on this branch, from the checked-out commit, and force-push it with the checkout's credentials. Empty leaves the file uncommitted.
+    required: false
+    default: ''
+  token:
+    description: Token with Administration, Environments and Secrets write on this repository, for example from the Infra dispatch GitHub App. Required with `write`. Masked.
+    required: false
+    default: ''
+
+outputs:
+  compare-url:
+    description: Link that opens a pull request from `push-branch`, when it was pushed.
+    value: ${{ steps.bootstrap.outputs.compare-url }}
+  plain-count:
+    description: Number of settings written to the public file.
+    value: ${{ steps.bootstrap.outputs.plain-count }}
+  secret-count:
+    description: Number of settings stored in the secret.
+    value: ${{ steps.bootstrap.outputs.secret-count }}
+
+runs:
+  using: composite
+  steps:
+    - id: bootstrap
+      shell: pwsh
+      env:
+        INPUT_PORTAINER_URL: ${{ inputs.portainer-url }}
+        INPUT_STACK_ID: ${{ inputs.stack-id }}
+        INPUT_STACK_NAME: ${{ inputs.stack-name }}
+        INPUT_API_KEY: ${{ inputs.api-key }}
+        INPUT_ACCESS_CLIENT_ID: ${{ inputs.access-client-id }}
+        INPUT_ACCESS_CLIENT_SECRET: ${{ inputs.access-client-secret }}
+        INPUT_PLAIN_NAMES: ${{ inputs.plain-names }}
+        INPUT_SKIP_NAMES: ${{ inputs.skip-names }}
+        INPUT_REQUIRED_SECRETS: ${{ inputs.required-secrets }}
+        INPUT_SETTINGS_FILE: ${{ inputs.settings-file }}
+        INPUT_SECRET_NAME: ${{ inputs.secret-name }}
+        INPUT_ENVIRONMENT: ${{ inputs.environment }}
+        INPUT_APPROVAL_ENVIRONMENT: ${{ inputs.approval-environment }}
+        INPUT_REVIEWER_ID: ${{ inputs.reviewer-id }}
+        INPUT_BRANCH: ${{ inputs.branch }}
+        INPUT_WRITE: ${{ inputs.write }}
+        INPUT_PUSH_BRANCH: ${{ inputs.push-branch }}
+        INPUT_TOKEN: ${{ inputs.token }}
+      run: '& (Join-Path $env:GITHUB_ACTION_PATH settings-bootstrap.ps1)'

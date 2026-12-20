@@ -1,0 +1,36 @@
+name: Settings bootstrap
+
+# Run by hand once: first without "write" to read the split, then with it.
+on:
+  workflow_dispatch:
+    inputs:
+      write:
+        description: Store STACK_SECRETS and push the settings file (otherwise list names only)
+        type: boolean
+        default: false
+
+permissions: {}
+
+concurrency:
+  group: settings-production
+  cancel-in-progress: false
+
+jobs:
+  bootstrap:
+    permissions:
+      contents: write # pushes the settings-bootstrap branch
+    uses: The-Running-Dev/GitHub-ActionTemplates/.github/workflows/settings-bootstrap.yml@<full commit SHA> # v2.8.0
+    with:
+      write: ${{ inputs.write }}
+      stack-id: 42
+      stack-name: example-app
+      # Everything not listed here becomes part of STACK_SECRETS.
+      plain-names: |
+        SITE_URL
+        OIDC_CLIENT_ID
+        OIDC_ISSUER_URL
+      skip-names: |
+        EXAMPLE_APP_IMAGE
+        TUNNEL_TOKEN
+      required-secrets: |
+        DB_PASSWORD

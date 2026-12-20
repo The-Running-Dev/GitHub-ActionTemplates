@@ -1,0 +1,132 @@
+name: Settings bootstrap
+
+# Moves an app whose Portainer stack is already running to settings.yml, in CI: reads the stack, splits it
+# into a public settings file and one JSON secret, and creates the approval environment. See docs/settings.md.
+#
+# Without `write` it lists which names would be public and which secret, and changes nothing. With it, it
+# creates `approval-environment` (default branch only; whoever runs this is the reviewer), stores the secret
+# in `environment`, and pushes the settings file to `branch-name` for a pull request. Merging that runs the
+# first settings plan, which must show no changes. Re-running it overwrites the same secret and branch, so it
+# is also how the secret is refreshed after a value is changed in Portainer.
+#
+# `environment` must already exist with the shared credentials (SubZeroDev.Automation's
+# Initialize-SettingsDeploy.ps1). Its secrets are read here; the caller passes none.
+
+on:
+  workflow_call:
+    inputs:
+      write:
+        description: Create the approval environment, store the secret and push the settings file. Otherwise list names only.
+        type: boolean
+        default: false
+      stack-id:
+        description: Portainer stack ID.
+        type: number
+        required: true
+      stack-name:
+        description: Name the stack must have; a guard against the wrong ID.
+        type: string
+        required: true
+      plain-names:
+        description: Settings that may be public, one per line. Every other name becomes a secret.
+        type: string
+        required: true
+      skip-names:
+        description: Names owned elsewhere (the image variable, values OpenTofu generates), one per line.
+        type: string
+        default: ''
+      required-secrets:
+        description: Names that must be among the secrets, one per line.
+        type: string
+        default: ''
+      portainer-url:
+        description: Portainer base URL.
+        type: string
+        default: https://containers.subzerodev.com
+      settings-file:
+        description: Public settings file to write, relative to the repository root.
+        type: string
+        default: deploy/production.tfvars.json
+      secret-name:
+        description: Environment secret that receives the secret settings as one JSON object.
+        type: string
+        default: STACK_SECRETS
+      environment:
+        description: Environment that holds the credentials and receives the secret.
+        type: string
+        default: infrastructure
+      approval-environment:
+        description: Environment to create as the approval gate.
+        type: string
+        default: infrastructure-approval
+      branch-name:
+        description: Branch the settings file is pushed to, for a pull request. Force-pushed on each run.
+        type: string
+        default: settings-bootstrap
+      runs-on:
+        description: Runner label.
+        type: string
+        default: ubuntu-latest
+    secrets:
+      PORTAINER_API_KEY:
+        description: Portainer API key.
+        required: false
+      CF_ACCESS_CLIENT_ID:
+        description: Cloudflare Access service token ID in front of Portainer.
+        required: false
+      CF_ACCESS_CLIENT_SECRET:
+        description: Cloudflare Access service token secret.
+        required: false
+      DISPATCH_APP_CLIENT_ID:
+        description: Infra dispatch GitHub App client ID. Without it the `INFRA_DISPATCH_APP_CLIENT_ID` variable is used.
+        required: false
+      DISPATCH_APP_PRIVATE_KEY:
+        description: Infra dispatch GitHub App private key (.pem).
+        required: false
+
+permissions: {}
+
+jobs:
+  bootstrap:
+    name: Bootstrap
+    runs-on: ${{ inputs.runs-on }}
+    timeout-minutes: 10
+    environment: ${{ inputs.environment }}
+    permissions:
+      contents: write # pushes branch-name
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: ${{ inputs.write }}
+
+      - id: token
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          client-id: ${{ secrets.DISPATCH_APP_CLIENT_ID || vars.INFRA_DISPATCH_APP_CLIENT_ID }}
+          private-key: ${{ secrets.DISPATCH_APP_PRIVATE_KEY }}
+          owner: ${{ github.repository_owner }}
+          repositories: ${{ github.event.repository.name }}
+          permission-administration: write
+          permission-environments: write
+          permission-secrets: write
+
+      - uses: $/actions/settings-bootstrap
+        with:
+          portainer-url: ${{ inputs.portainer-url }}
+          stack-id: ${{ inputs.stack-id }}
+          stack-name: ${{ inputs.stack-name }}
+          api-key: ${{ secrets.PORTAINER_API_KEY }}
+          access-client-id: ${{ secrets.CF_ACCESS_CLIENT_ID }}
+          access-client-secret: ${{ secrets.CF_ACCESS_CLIENT_SECRET }}
+          plain-names: ${{ inputs.plain-names }}
+          skip-names: ${{ inputs.skip-names }}
+          required-secrets: ${{ inputs.required-secrets }}
+          settings-file: ${{ inputs.settings-file }}
+          secret-name: ${{ inputs.secret-name }}
+          environment: ${{ inputs.environment }}
+          approval-environment: ${{ inputs.approval-environment }}
+          reviewer-id: ${{ github.actor_id }}
+          branch: ${{ github.event.repository.default_branch }}
+          write: ${{ inputs.write }}
+          push-branch: ${{ inputs.branch-name }}
+          token: ${{ steps.token.outputs.token }}
