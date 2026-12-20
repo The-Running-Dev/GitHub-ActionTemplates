@@ -1,4 +1,4 @@
-name: Settings bootstrap
+name: Settings Bootstrap
 description: Moves a running Portainer stack's settings to a settings deploy in CI, splitting them into a public settings file and one JSON secret, and creates the approval environment.
 author: The-Running-Dev
 

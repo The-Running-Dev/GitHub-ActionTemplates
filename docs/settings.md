@@ -11,7 +11,7 @@ tunnel and DNS, and the GitHub `production` environment. Code deploys stay in [`
 | `Approve` | Only when the plan has changes, in `approval-environment`, which holds no secrets and exists for its required reviewer. |
 | `Apply` | In `environment`: fresh tokens, the saved plan, `tofu` `apply` of exactly that plan. A plan the state has moved past is refused; run again. |
 
-## What each repository keeps
+## What Each Repository Keeps
 
 - The OpenTofu root, its `.terraform.lock.hcl`, and `deploy/production.tfvars.json`: the stack's plain
   settings as `{ "env": { ... } }`. **In a public repository that file is public.** Never put a secret in it.
@@ -45,7 +45,7 @@ passed as ephemeral variables: `TF_VAR_github_token` (this repository) and `TF_V
 Infra repository, also used by `init` to fetch the private module). Declare both `ephemeral = true`, so a
 saved plan never holds a token.
 
-## GitHub access
+## GitHub Access
 
 Each job mints two one-hour tokens from the Infra dispatch GitHub App, never a personal token:
 
@@ -56,7 +56,7 @@ Each job mints two one-hour tokens from the Infra dispatch GitHub App, never a p
 
 The App must be installed on the caller's repository with those permissions.
 
-## Moving a running stack
+## Moving a Running Stack
 
 `settings-bootstrap.yml`, run by hand with the [`settings-bootstrap`](../actions/settings-bootstrap/README.md)
 action:
@@ -65,7 +65,7 @@ action:
 2. Add the OpenTofu root and both callers. List in `plain-names` the settings that may be public; every
    other name, including one added to the stack later, becomes a secret. A name that looks like a secret
    (`PASSWORD`, `SECRET`, `TOKEN`, `PRIVATE`, ending in `_KEY`) stays secret even when listed.
-3. Run **Settings bootstrap** without "write". It lists which names would go where and changes nothing.
+3. Run **Settings Bootstrap** without "write". It lists which names would go where and changes nothing.
 4. Run it with "write". It creates `infrastructure-approval` (the person running it becomes the
    reviewer), stores `STACK_SECRETS`, and pushes the settings file to `settings-bootstrap`.
 5. Open the pull request from the link in the run summary and merge it. That runs the first plan, which

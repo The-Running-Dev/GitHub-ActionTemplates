@@ -1,4 +1,4 @@
-name: Settings bootstrap
+name: Settings Bootstrap
 
 # Run by hand once: first without "write" to read the split, then with it.
 on:

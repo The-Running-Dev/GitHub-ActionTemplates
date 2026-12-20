@@ -1,4 +1,4 @@
-name: Settings bootstrap
+name: Settings Bootstrap
 
 # Moves an app whose Portainer stack is already running to settings.yml, in CI: reads the stack, splits it
 # into a public settings file and one JSON secret, and creates the approval environment. See docs/settings.md.
