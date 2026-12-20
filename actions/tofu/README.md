@@ -1,7 +1,7 @@
 # tofu
 
 Plans an OpenTofu root into a saved plan file, or applies such a plan exactly as it was made. Splitting
-the two lets a workflow show the plan, wait for a person to approve it, and then apply what they saw:
+the two lets a workflow show the plan and then apply exactly what it showed, from a second job:
 
 ```yaml
 jobs:
@@ -35,17 +35,9 @@ jobs:
           path: deploy/settings.tfplan
           retention-days: 1
 
-  approve:
+  apply:
     needs: plan
     if: needs.plan.outputs.changes == 'true'
-    runs-on: ubuntu-latest
-    environment: infrastructure-approval # no secrets; a required reviewer
-    permissions: {}
-    steps:
-      - run: echo approved
-
-  apply:
-    needs: [plan, approve]
     runs-on: ubuntu-latest
     environment: infrastructure
     permissions:

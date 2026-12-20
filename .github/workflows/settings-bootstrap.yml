@@ -1,13 +1,12 @@
 name: Settings Bootstrap
 
 # Moves an app whose Portainer stack is already running to settings.yml, in CI: reads the stack, splits it
-# into a public settings file and one JSON secret, and creates the approval environment. See docs/settings.md.
+# into a public settings file and one JSON secret. See docs/settings.md.
 #
 # Without `write` it lists which names would be public and which secret, and changes nothing. With it, it
-# creates `approval-environment` (default branch only; whoever runs this is the reviewer), stores the secret
-# in `environment`, and pushes the settings file to `branch-name` for a pull request. Merging that runs the
-# first settings plan, which must show no changes. Re-running it overwrites the same secret and branch, so it
-# is also how the secret is refreshed after a value is changed in Portainer.
+# stores the secret in `environment` and pushes the settings file to `branch-name` for a pull request.
+# Merging that runs the first settings plan, which must show no changes. Re-running it overwrites the same
+# secret and branch, so it is also how the secret is refreshed after a value is changed in Portainer.
 #
 # `environment` must already exist with the shared credentials (SubZeroDev.Automation's
 # Initialize-SettingsDeploy.ps1). Its secrets are read here; the caller passes none.
@@ -16,7 +15,7 @@ on:
   workflow_call:
     inputs:
       write:
-        description: Create the approval environment, store the secret and push the settings file. Otherwise list names only.
+        description: Store the secret and push the settings file. Otherwise list names only.
         type: boolean
         default: false
       stack-id:
@@ -56,9 +55,9 @@ on:
         type: string
         default: infrastructure
       approval-environment:
-        description: Environment to create as the approval gate.
+        description: Deprecated and ignored; no approval environment is created. Removed in the next major version.
         type: string
-        default: infrastructure-approval
+        default: ''
       branch-name:
         description: Branch the settings file is pushed to, for a pull request. Force-pushed on each run.
         type: string
@@ -106,7 +105,6 @@ jobs:
           private-key: ${{ secrets.DISPATCH_APP_PRIVATE_KEY }}
           owner: ${{ github.repository_owner }}
           repositories: ${{ github.event.repository.name }}
-          permission-administration: write
           permission-environments: write
           permission-secrets: write
 
@@ -124,8 +122,6 @@ jobs:
           settings-file: ${{ inputs.settings-file }}
           secret-name: ${{ inputs.secret-name }}
           environment: ${{ inputs.environment }}
-          approval-environment: ${{ inputs.approval-environment }}
-          reviewer-id: ${{ github.actor_id }}
           branch: ${{ github.event.repository.default_branch }}
           write: ${{ inputs.write }}
           push-branch: ${{ inputs.branch-name }}

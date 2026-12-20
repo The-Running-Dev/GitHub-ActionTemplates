@@ -1,5 +1,5 @@
 name: Settings Bootstrap
-description: Moves a running Portainer stack's settings to a settings deploy in CI, splitting them into a public settings file and one JSON secret, and creates the approval environment.
+description: Moves a running Portainer stack's settings to a settings deploy in CI, splitting them into a public settings file and one JSON secret.
 author: The-Running-Dev
 
 inputs:
@@ -47,19 +47,19 @@ inputs:
     required: false
     default: infrastructure
   approval-environment:
-    description: Environment to create as the approval gate (default branch only, `reviewer-id` required).
+    description: Deprecated and ignored; no approval environment is created. Removed in the next major version.
     required: false
-    default: infrastructure-approval
+    default: ''
   reviewer-id:
-    description: GitHub user ID of the approval reviewer. Required with `write`.
+    description: Deprecated and ignored. Removed in the next major version.
     required: false
     default: ''
   branch:
-    description: The only branch both environments admit.
+    description: The default branch, the base of the pull request link.
     required: false
     default: main
   write:
-    description: "'true' creates the approval environment, stores the secret and writes the settings file. Otherwise only the names in each group are listed."
+    description: "'true' stores the secret and writes the settings file. Otherwise only the names in each group are listed."
     required: false
     default: 'false'
   push-branch:
@@ -67,7 +67,7 @@ inputs:
     required: false
     default: ''
   token:
-    description: Token with Administration, Environments and Secrets write on this repository, for example from the Infra dispatch GitHub App. Required with `write`. Masked.
+    description: Token with Environments and Secrets write on this repository, for example from the Infra dispatch GitHub App. Required with `write`. Masked.
     required: false
     default: ''
 

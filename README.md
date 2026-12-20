@@ -19,7 +19,7 @@ in every repository.
 | [`electron-package.yml`](docs/electron-package.md) | Packages an Electron app on each OS, runs the repository's checks of the packages, and publishes them as one GitHub release from tags. |
 | [`npm-package.yml`](docs/npm-package.md) | Tests and packs an npm package, publishes it from tags (npmjs or GitHub Packages) and creates the GitHub release. |
 | [`container.yml`](docs/container.md) | Builds and smoke-tests an image, pushes the tested image from the branch tip and tags, and can redeploy through a webhook. |
-| [`settings.yml`](docs/settings.md) | Plans an app's OpenTofu settings root, waits for approval, and applies the saved plan, with GitHub App tokens instead of a personal token. |
+| [`settings.yml`](docs/settings.md) | Plans an app's OpenTofu settings root and applies the saved plan, with GitHub App tokens instead of a personal token. |
 | [`settings-bootstrap.yml`](docs/settings.md#moving-a-running-stack) | Moves a running Portainer stack's settings to `settings.yml`: a public settings file and one JSON secret. |
 | [`dotnet.yml`](docs/dotnet.md) | Builds and tests a .NET solution on each OS with coverage, packs NuGet packages and publishes them from tags (GitHub Packages or nuget.org). |
 
@@ -67,7 +67,7 @@ Complete caller workflows are in [examples/](examples).
 | [`webhook-deploy`](actions/webhook-deploy/README.md) | Calls a redeploy webhook with retries, then waits until a health URL serves the new build. |
 | [`portainer-deploy`](actions/portainer-deploy/README.md) | Pins a Portainer Git stack's image variable to a digest, redeploys it, then waits until the site reports the commit. |
 | [`infra-deploy`](actions/infra-deploy/README.md) | Asks the Infra repository to deploy an image digest, waits for that run and mirrors its result, so Portainer secrets stay in Infra. |
-| [`settings-bootstrap`](actions/settings-bootstrap/README.md) | Splits a running Portainer stack's settings into a public settings file and one JSON secret, and creates the approval environment. |
+| [`settings-bootstrap`](actions/settings-bootstrap/README.md) | Splits a running Portainer stack's settings into a public settings file and one JSON secret. |
 | [`tofu`](actions/tofu/README.md) | Plans an OpenTofu root into a saved plan shown in the job summary, or applies such a plan exactly as it was made. |
 | [`nuget-feed`](actions/nuget-feed/README.md) | Adds private NuGet feeds and their credentials to the NuGet config, with the token read from the environment. |
 | [`dotnet-test`](actions/dotnet-test/README.md) | Restores, builds and tests a .NET solution, with TRX results and merged coverlet coverage. |

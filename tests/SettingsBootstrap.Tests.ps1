@@ -85,7 +85,7 @@ exit 0
             GHAT_GH = $Workspace.Gh; GHAT_FAKE_DIR = $Workspace.Root
             INPUT_PORTAINER_URL = $Fake.Url; INPUT_STACK_ID = '7'; INPUT_STACK_NAME = 'app'; INPUT_API_KEY = $ApiKey
             INPUT_PLAIN_NAMES = "SITE_URL`nOIDC_CLIENT_ID`nMAIL_SMTP_PASSWORD"; INPUT_SKIP_NAMES = 'APP_IMAGE'
-            INPUT_REQUIRED_SECRETS = 'DB_PASSWORD'; INPUT_REVIEWER_ID = '403682'; INPUT_TOKEN = $Token
+            INPUT_REQUIRED_SECRETS = 'DB_PASSWORD'; INPUT_TOKEN = $Token
         }
         foreach ($name in $Overrides.Keys) { $environment[$name] = $Overrides[$name] }
         Invoke-ActionScript $Script -Environment $environment -WorkingDirectory $Workspace.Work
@@ -139,7 +139,7 @@ Describe 'settings-bootstrap' {
         $call.Headers['cf-access-client-secret'] | Should -BeExactly 'access-secret-sentinel'
     }
 
-    It 'writes the environment, the secret, the file and the branch' {
+    It 'writes the secret, the file and the branch, and creates or changes no environment' {
         $result = Invoke-Bootstrap $Fake $Workspace @{ INPUT_WRITE = 'true'; INPUT_PUSH_BRANCH = 'settings-bootstrap' }
 
         $result.ExitCode | Should -Be 0 -Because $result.Log
@@ -147,10 +147,7 @@ Describe 'settings-bootstrap' {
         @($settings.env.Keys | Sort-Object) | Should -Be @('OIDC_CLIENT_ID', 'SITE_URL')
 
         $log = Get-GhLog $Workspace
-        $put = @($log | Where-Object { $_ -match '^api -X PUT repos/owner/app/environments/infrastructure-approval' })
-        $put.Count | Should -Be 1
-        $put[0] | Should -Match '"id":403682'
-        @($log | Where-Object { $_ -match '^api -X POST .*infrastructure-approval/deployment-branch-policies .*"name":"main"' }).Count | Should -Be 1
+        @($log | Where-Object { $_ -match '^api -X (PUT|POST|PATCH|DELETE) ' }) | Should -BeNullOrEmpty
         $secret = @($log | Where-Object { $_ -match '^secret set STACK_SECRETS --env infrastructure --repo owner/app' })
         $secret.Count | Should -Be 1
         $stored = ($secret[0] -split ' <<< ', 2)[1] | ConvertFrom-Json -AsHashtable
@@ -159,6 +156,15 @@ Describe 'settings-bootstrap' {
 
         git -C $Workspace.Remote show settings-bootstrap:deploy/production.tfvars.json | Should -Not -BeNullOrEmpty
         $result.Outputs['compare-url'] | Should -Be 'https://github.com/owner/app/compare/main...settings-bootstrap?expand=1'
+    }
+
+    It 'warns about, and ignores, the deprecated approval inputs' {
+        $result = Invoke-Bootstrap $Fake $Workspace @{ INPUT_WRITE = 'true'; INPUT_APPROVAL_ENVIRONMENT = 'infrastructure-approval'; INPUT_REVIEWER_ID = '403682' }
+
+        $result.ExitCode | Should -Be 0 -Because $result.Log
+        $result.Log | Should -Match '::warning::The approval-environment input is deprecated'
+        $result.Log | Should -Match '::warning::The reviewer-id input is deprecated'
+        @(Get-GhLog $Workspace | Where-Object { $_ -match '^api -X (PUT|POST|PATCH|DELETE) ' }) | Should -BeNullOrEmpty
     }
 
     It 'refuses a stack with another name' {

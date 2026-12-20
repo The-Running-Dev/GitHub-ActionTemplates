@@ -1,6 +1,7 @@
 name: Settings
 
-# Plans deploy/ on every push to main that touches it, and on demand; applies after approval.
+# Plans deploy/ on every push to main that touches it, and on demand, and applies the plan when it has
+# changes. Merging to main is the approval.
 on:
   push:
     branches: [main]

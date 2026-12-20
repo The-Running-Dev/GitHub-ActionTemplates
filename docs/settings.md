@@ -8,8 +8,11 @@ tunnel and DNS, and the GitHub `production` environment. Code deploys stay in [`
 | Job | Runs |
 |---|---|
 | `Plan` | In `environment`: checkout, two Infra dispatch App tokens, [`tofu`](../actions/tofu/README.md) `plan` with the plan in the run summary, upload of the saved plan when it changes anything. |
-| `Approve` | Only when the plan has changes, in `approval-environment`, which holds no secrets and exists for its required reviewer. |
-| `Apply` | In `environment`: fresh tokens, the saved plan, `tofu` `apply` of exactly that plan. A plan the state has moved past is refused; run again. |
+| `Apply` | Only when the plan has changes, in `environment`: fresh tokens, the saved plan, `tofu` `apply` of exactly that plan. A plan the state has moved past is refused; run again. |
+
+There is no approval step between the two. The caller's trigger is the approval: with the example caller,
+a change reaches production by merging it to the default branch, so the pull request review is where it is
+approved. Read the plan in the run summary of the push that merged it.
 
 ## What Each Repository Keeps
 
@@ -18,8 +21,7 @@ tunnel and DNS, and the GitHub `production` environment. Code deploys stay in [`
 - A caller for each workflow ([examples/settings.yml](../examples/settings.yml),
   [examples/settings-bootstrap.yml](../examples/settings-bootstrap.yml)) with its trigger paths and
   concurrency group. `state-key` is the only required input.
-- Two environments, both admitting only the default branch: `infrastructure` with the secrets below, and
-  `infrastructure-approval` with you as required reviewer and no secrets.
+- One environment admitting only the default branch: `infrastructure`, with the secrets below.
 
 ## Credentials
 
@@ -66,10 +68,11 @@ action:
    other name, including one added to the stack later, becomes a secret. A name that looks like a secret
    (`PASSWORD`, `SECRET`, `TOKEN`, `PRIVATE`, ending in `_KEY`) stays secret even when listed.
 3. Run **Settings Bootstrap** without "write". It lists which names would go where and changes nothing.
-4. Run it with "write". It creates `infrastructure-approval` (the person running it becomes the
-   reviewer), stores `STACK_SECRETS`, and pushes the settings file to `settings-bootstrap`.
+4. Run it with "write". It stores `STACK_SECRETS` and pushes the settings file to `settings-bootstrap`.
 5. Open the pull request from the link in the run summary and merge it. That runs the first plan, which
-   must show no changes: the stack's settings hash only matches when the copy is exact.
+   must show no changes: the stack's settings hash only matches when the copy is exact. With no approval
+   step, a plan that does show changes is applied straight away, so read the bootstrap's split before
+   merging.
 
 After a secret is changed in Portainer, run the bootstrap with "write" again, then run **Settings** by hand:
 a secret change has no commit to trigger it.
@@ -84,6 +87,8 @@ a secret change has no commit to trigger it.
 - In a public repository the run logs and plan summaries are public. Sensitive values print as
   `(sensitive value)`, and each value inside `STACK_SECRETS` is masked.
 - Nothing runs on a pull request: the credentials are only reachable from the default branch.
+- Anyone who can merge to the default branch, or run the workflow by hand, can apply a settings change.
+  Protect the default branch with a required pull request review if that should take a second person.
 
 ## Inputs
 
@@ -97,7 +102,7 @@ a secret change has no commit to trigger it.
 | `var-files` | `production.tfvars.json` | Variable files for the plan, relative to `working-directory`. |
 | `tofu-version` | `1.13.12` | OpenTofu version. |
 | `environment` | `infrastructure` | Environment that holds the credentials. |
-| `approval-environment` | `infrastructure-approval` | Environment the apply waits on. |
+| `approval-environment` | | Deprecated and ignored. Removed in the next major version. |
 | `infra-owner` | `AbsoluteZeroDev` | Owner of the Infra repository. |
 | `infra-repository` | `SubZeroDev.Infra` | Name of the Infra repository. |
 | `runs-on` | `ubuntu-latest` | Runner label. |
@@ -108,7 +113,7 @@ Output: `changes`, `'true'` when the plan changed anything.
 
 | Input | Default | Description |
 |---|---|---|
-| `write` | `false` | Store the secret, create the approval environment and push the settings file. |
+| `write` | `false` | Store the secret and push the settings file. |
 | `stack-id` | required | Portainer stack ID. |
 | `stack-name` | required | Name the stack must have. |
 | `plain-names` | required | Settings that may be public, one per line. |
@@ -118,6 +123,6 @@ Output: `changes`, `'true'` when the plan changed anything.
 | `settings-file` | `deploy/production.tfvars.json` | Public settings file to write. |
 | `secret-name` | `STACK_SECRETS` | Secret that receives the rest. |
 | `environment` | `infrastructure` | Environment that holds the credentials. |
-| `approval-environment` | `infrastructure-approval` | Environment to create as the approval gate. |
+| `approval-environment` | | Deprecated and ignored. Removed in the next major version. |
 | `branch-name` | `settings-bootstrap` | Branch the settings file is force-pushed to. |
 | `runs-on` | `ubuntu-latest` | Runner label. |

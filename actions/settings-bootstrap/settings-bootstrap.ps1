@@ -21,12 +21,13 @@ $requiredSecrets = @(Split-ActionList (Get-ActionInput 'required-secrets'))
 $settingsFile = Get-ActionInput 'settings-file' 'deploy/production.tfvars.json'
 $secretName = Get-ActionInput 'secret-name' 'STACK_SECRETS'
 $environment = Get-ActionInput 'environment' 'infrastructure'
-$approval = Get-ActionInput 'approval-environment' 'infrastructure-approval'
-$reviewerText = Get-ActionInput 'reviewer-id'
 $branch = Get-ActionInput 'branch' 'main'
 $write = (Get-ActionInput 'write' 'false') -eq 'true'
 $pushBranch = Get-ActionInput 'push-branch'
 $repository = $env:GITHUB_REPOSITORY
+foreach ($deprecated in 'approval-environment', 'reviewer-id') {
+    if (Get-ActionInput $deprecated) { Write-Host "::warning::The $deprecated input is deprecated and ignored: no approval environment is created." }
+}
 
 # Plain HTTP is accepted only for a loopback test server: the API key travels in a header.
 if ($portainerUrl -notmatch '^https://[^/\s]+$' -and $portainerUrl -notmatch '^http://(127\.0\.0\.1|localhost)(:\d+)?$') {
@@ -36,11 +37,10 @@ if ($stackId -notmatch '^\d+$') { throw "The stack-id '$stackId' must be a numbe
 if (-not $stackName) { throw 'The stack-name input is required.' }
 if (-not $apiKey) { throw 'The api-key input is required.' }
 if ($plainNames.Count -eq 0) { throw 'The plain-names input is required: list the settings that may be public.' }
-foreach ($name in $environment, $approval, $secretName) {
+foreach ($name in $environment, $secretName) {
     if ($name -notmatch '^[A-Za-z0-9_.-]+$') { throw "The name '$name' has characters GitHub does not allow." }
 }
 if ($write) {
-    if ($reviewerText -notmatch '^\d+$') { throw "The reviewer-id '$reviewerText' must be a GitHub user ID." }
     if (-not $token) { throw 'The token input is required to write.' }
     if (-not $repository) { throw 'GITHUB_REPOSITORY is not set.' }
     if ($pushBranch -and ($pushBranch -notmatch '^[A-Za-z0-9._/-]+$' -or $pushBranch -match '\.\.|^[-/]|/$')) { throw "The push-branch '$pushBranch' is not a usable branch name." }
@@ -101,30 +101,9 @@ if (-not $write) {
 $gh = if ($env:GHAT_GH) { $env:GHAT_GH } else { 'gh' }
 $env:GH_TOKEN = $token
 
-function Invoke-GitHub([string] $Method, [string] $Path, $Body) {
-    $Body | ConvertTo-Json -Depth 5 -Compress | & $gh api -X $Method "repos/$repository/$Path" --input - | Out-Null
-    if ($LASTEXITCODE) { throw "gh api $Method $Path failed." }
-}
-
-function Set-BranchOnly([string] $Name) {
-    $existing = @(& $gh api "repos/$repository/environments/$Name/deployment-branch-policies" --jq '.branch_policies[].name')
-    if ($LASTEXITCODE) { throw "Could not read the branch policies of $Name." }
-    if ($existing -notcontains $branch) {
-        Invoke-GitHub POST "environments/$Name/deployment-branch-policies" @{ name = $branch; type = 'branch' }
-    }
-}
-
-# The credentials environment must exist already (it holds them); only its branch policy is checked.
+# The credentials environment must exist already: it holds them.
 & $gh api "repos/$repository/environments/$environment" --jq '.name' | Out-Null
 if ($LASTEXITCODE) { throw "The $environment environment does not exist. Set its credentials first." }
-
-$branchOnly = @{ protected_branches = $false; custom_branch_policies = $true }
-Invoke-GitHub PUT "environments/$approval" @{
-    deployment_branch_policy = $branchOnly
-    prevent_self_review      = $false # the owner pushes and approves
-    reviewers                = @(@{ type = 'User'; id = [int64] $reviewerText })
-}
-Set-BranchOnly $approval
 
 $secrets | ConvertTo-Json -Depth 2 -Compress | & $gh secret set $secretName --env $environment --repo $repository
 if ($LASTEXITCODE) { throw "Setting $secretName failed." }
@@ -133,7 +112,7 @@ $json = (@{ env = $plain } | ConvertTo-Json -Depth 3) -replace "`r`n", "`n"
 New-Item -ItemType Directory -Path (Split-Path -Parent $settingsPath) -Force | Out-Null
 Set-Content -LiteralPath $settingsPath -Value "$json`n" -Encoding utf8NoBOM -NoNewline
 
-$done = "``$approval`` created ($branch only, reviewer $reviewerText); ``$secretName`` set; ``$settingsFile`` written."
+$done = "``$secretName`` set; ``$settingsFile`` written."
 Write-Host $done
 Add-ActionSummary "`n$done"
 
