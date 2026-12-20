@@ -6,6 +6,14 @@ section for its version.
 
 ## [Unreleased]
 
+### Changed
+- `settings.yml` applies the saved plan as soon as it has changes, with no approval job: the caller's
+  trigger, normally a merge to the default branch, is the approval. `approval-environment` is deprecated
+  and ignored.
+- `settings-bootstrap.yml` and the `settings-bootstrap` action no longer create an approval environment,
+  and their token no longer needs Administration write. `approval-environment` and `reviewer-id` are
+  deprecated and ignored.
+
 ## [2.8.0] - 2026-12-20
 
 ### Added

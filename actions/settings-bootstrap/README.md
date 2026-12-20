@@ -2,9 +2,8 @@
 
 Reads a running Portainer stack and splits its settings for a settings deploy in CI
 ([docs/settings.md](../../docs/settings.md)): the names listed in `plain-names` go to a public settings file,
-every other name goes to one JSON environment secret. With `write` it also creates the approval
-environment and can push the settings file to a branch for a pull request. Without `write` it only lists
-the names in each group.
+every other name goes to one JSON environment secret. With `write` it stores the secret and can push the
+settings file to a branch for a pull request. Without `write` it only lists the names in each group.
 
 ```yaml
 - uses: The-Running-Dev/GitHub-ActionTemplates/actions/settings-bootstrap@v2
@@ -18,7 +17,6 @@ the names in each group.
       OIDC_CLIENT_ID
     skip-names: EXAMPLE_APP_IMAGE
     required-secrets: DB_PASSWORD
-    reviewer-id: ${{ github.actor_id }}
     write: ${{ inputs.write }}
     push-branch: settings-bootstrap
     token: ${{ steps.app-token.outputs.token }}
@@ -28,11 +26,11 @@ the names in each group.
   stack reports only the HTTP status, since the body could echo a setting.
 - A listed name that looks like a secret (`PASSWORD`, `SECRET`, `TOKEN`, `PRIVATE`, ending in `_KEY`) stays
   secret.
-- `environment` must already exist; only `approval-environment` is created. Both admit only `branch`.
+- `environment` must already exist; nothing is created.
 - `push-branch` commits the file on top of the checked-out commit and force-pushes it with the checkout's
   credentials, so check out with `persist-credentials: true` and `contents: write`. Nothing is pushed when
   the file already matches.
-- `token` needs Administration, Environments and Secrets write on the repository.
+- `token` needs Environments and Secrets write on the repository.
 
 ## Inputs
 
@@ -50,9 +48,9 @@ the names in each group.
 | `settings-file` | `deploy/production.tfvars.json` | Public settings file, inside the workspace. |
 | `secret-name` | `STACK_SECRETS` | Environment secret for the rest. |
 | `environment` | `infrastructure` | Environment that receives the secret. |
-| `approval-environment` | `infrastructure-approval` | Environment to create. |
-| `reviewer-id` | | GitHub user ID of the required reviewer. Required with `write`. |
-| `branch` | `main` | The only branch both environments admit. |
+| `approval-environment` | | Deprecated and ignored. Removed in the next major version. |
+| `reviewer-id` | | Deprecated and ignored. Removed in the next major version. |
+| `branch` | `main` | The default branch, the base of the pull request link. |
 | `write` | `'false'` | `'true'` writes; otherwise names only. |
 | `push-branch` | | Branch to force-push the settings file to. |
 | `token` | | Token for the GitHub API. Required with `write`. Masked. |

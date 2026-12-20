@@ -1,13 +1,13 @@
 name: Settings
 
 # Plans an app's OpenTofu settings root (Infra's modules/app: the Portainer stack's settings and secrets, the
-# Cloudflare tunnel and DNS, the GitHub `production` environment), waits for a person to approve the plan,
-# and applies that saved plan and nothing else. See docs/settings.md.
+# Cloudflare tunnel and DNS, the GitHub `production` environment) and applies that saved plan and nothing
+# else, with no approval step: the caller's trigger is the approval, so a reviewed merge to the default
+# branch is what lets a change through. See docs/settings.md.
 #
 # Credentials are secrets of the caller's `environment` (default `infrastructure`). A job that names an
 # environment reads that environment's secrets, so the caller passes none; they are declared below for
-# actionlint and documentation. Give `environment` and `approval-environment` a branch policy that admits
-# only the default branch, and `approval-environment` a required reviewer.
+# actionlint and documentation. Give `environment` a branch policy that admits only the default branch.
 #
 # GitHub writes use one-hour tokens from the Infra dispatch GitHub App, one per owner, each limited to one
 # repository and the permissions it needs, and passed as ephemeral variables, so a saved plan holds no token
@@ -41,9 +41,9 @@ on:
         type: string
         default: infrastructure
       approval-environment:
-        description: Environment with a required reviewer and no secrets; the apply waits on it.
+        description: Deprecated and ignored; the apply no longer waits on an approval environment. Removed in the next major version.
         type: string
-        default: infrastructure-approval
+        default: ''
       infra-owner:
         description: Owner of the Infra repository, which holds the private `modules/app` and the app record.
         type: string
@@ -170,21 +170,10 @@ jobs:
           retention-days: 1
           if-no-files-found: error
 
-  approve:
-    name: Approve
-    needs: plan
-    if: needs.plan.outputs.changes == 'true'
-    runs-on: ${{ inputs.runs-on }}
-    timeout-minutes: 5
-    # Holds no secrets; it exists for its required reviewer. Read the plan in the run summary, then approve.
-    environment: ${{ inputs.approval-environment }}
-    permissions: {}
-    steps:
-      - run: echo "Plan approved."
-
   apply:
     name: Apply
-    needs: [plan, approve]
+    needs: plan
+    if: needs.plan.outputs.changes == 'true'
     runs-on: ${{ inputs.runs-on }}
     timeout-minutes: 40
     environment: ${{ inputs.environment }}
@@ -195,7 +184,7 @@ jobs:
         with:
           persist-credentials: false
 
-      # Fresh tokens: the plan job's may have expired while the run waited for approval.
+      # Fresh tokens: each job mints its own, and the plan job's are revoked when it ends.
       - id: app-token
         uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
         with:
@@ -223,7 +212,7 @@ jobs:
           name: settings-plan
           path: ${{ inputs.working-directory }}
 
-      # Applies exactly what was approved. A plan the state has moved past is refused; run again.
+      # Applies exactly the saved plan. A plan the state has moved past is refused; run again.
       - uses: $/actions/tofu
         with:
           command: apply
