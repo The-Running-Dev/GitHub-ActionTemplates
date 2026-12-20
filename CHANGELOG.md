@@ -6,6 +6,11 @@ section for its version.
 
 ## [Unreleased]
 
+### Added
+- `tofu`: plans an OpenTofu root into a saved plan file with the plan in the job summary and a `changes`
+  output, or applies such a plan exactly as it was made. Installs OpenTofu, writes `backend-config` to a
+  temporary file, reads private module sources with `git-token`, and masks each value of `mask-json`.
+
 ## [2.7.0] - 2026-12-15
 
 ### Added
