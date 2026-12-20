@@ -6,6 +6,8 @@ section for its version.
 
 ## [Unreleased]
 
+## [2.8.0] - 2026-12-20
+
 ### Added
 - `tofu`: plans an OpenTofu root into a saved plan file with the plan in the job summary and a `changes`
   output, or applies such a plan exactly as it was made. Installs OpenTofu, writes `backend-config` to a
