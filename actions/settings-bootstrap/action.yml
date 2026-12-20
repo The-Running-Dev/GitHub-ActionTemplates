@@ -100,6 +100,8 @@ runs:
         INPUT_SETTINGS_FILE: ${{ inputs.settings-file }}
         INPUT_SECRET_NAME: ${{ inputs.secret-name }}
         INPUT_ENVIRONMENT: ${{ inputs.environment }}
+        INPUT_APPROVAL_ENVIRONMENT: ${{ inputs.approval-environment }}
+        INPUT_REVIEWER_ID: ${{ inputs.reviewer-id }}
         INPUT_BRANCH: ${{ inputs.branch }}
         INPUT_WRITE: ${{ inputs.write }}
         INPUT_PUSH_BRANCH: ${{ inputs.push-branch }}

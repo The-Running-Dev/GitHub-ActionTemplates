@@ -158,6 +158,15 @@ Describe 'settings-bootstrap' {
         $result.Outputs['compare-url'] | Should -Be 'https://github.com/owner/app/compare/main...settings-bootstrap?expand=1'
     }
 
+    It 'warns about, and ignores, the deprecated approval inputs' {
+        $result = Invoke-Bootstrap $Fake $Workspace @{ INPUT_WRITE = 'true'; INPUT_APPROVAL_ENVIRONMENT = 'infrastructure-approval'; INPUT_REVIEWER_ID = '403682' }
+
+        $result.ExitCode | Should -Be 0 -Because $result.Log
+        $result.Log | Should -Match '::warning::The approval-environment input is deprecated'
+        $result.Log | Should -Match '::warning::The reviewer-id input is deprecated'
+        @(Get-GhLog $Workspace | Where-Object { $_ -match '^api -X (PUT|POST|PATCH|DELETE) ' }) | Should -BeNullOrEmpty
+    }
+
     It 'refuses a stack with another name' {
         $result = Invoke-Bootstrap $Fake $Workspace @{ INPUT_STACK_NAME = 'other' }
 

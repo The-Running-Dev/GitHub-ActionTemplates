@@ -25,6 +25,9 @@ $branch = Get-ActionInput 'branch' 'main'
 $write = (Get-ActionInput 'write' 'false') -eq 'true'
 $pushBranch = Get-ActionInput 'push-branch'
 $repository = $env:GITHUB_REPOSITORY
+foreach ($deprecated in 'approval-environment', 'reviewer-id') {
+    if (Get-ActionInput $deprecated) { Write-Host "::warning::The $deprecated input is deprecated and ignored: no approval environment is created." }
+}
 
 # Plain HTTP is accepted only for a loopback test server: the API key travels in a header.
 if ($portainerUrl -notmatch '^https://[^/\s]+$' -and $portainerUrl -notmatch '^http://(127\.0\.0\.1|localhost)(:\d+)?$') {
