@@ -10,6 +10,7 @@ section for its version.
 - `docs-build`: the bundled Docusaurus template now includes `subzerodev-platform-ui-masthead` 0.0.3, so a
   documentation site can import the shared masthead (`/react` wrapper, SubZeroDev preset and stylesheets)
   without bringing its own `package.json`. A site that does not import it is unaffected.
+  Version 0.0.3 is exempt from pnpm's 24-hour release-age wait; no other package or version is.
 
 ## [2.9.0] - 2026-12-21
 
