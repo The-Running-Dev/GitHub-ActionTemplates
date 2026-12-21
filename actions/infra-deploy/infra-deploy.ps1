@@ -150,8 +150,6 @@ function Get-HealthRevision {
 # the environment (waiting) or for the concurrency group (pending). None of that is the deploy.
 $notStarted = 'queued', 'waiting', 'pending', 'requested'
 
-function Get-Seconds($Watch) { [int] $Watch.Elapsed.TotalSeconds }
-
 # Waits for the run in two phases with their own budgets: to start (start-timeout), then to
 # finish (run-timeout, counted from the moment it started). A 404 on a run id the dispatch has
 # just returned is waited out for up to find-timeout and is fatal only after that.
@@ -174,12 +172,12 @@ while ($true) {
     if ($run.status -eq 'completed') { break }
 
     if ($phase -eq 'start' -and $run.status -notin $notStarted) {
-        Write-Host "The Infra run started after $(Get-Seconds $phaseWatch) s in the queue."
+        Write-Host "The Infra run started after $([int] $phaseWatch.Elapsed.TotalSeconds) s in the queue."
         $phase = 'run'
         $phaseWatch.Restart()
         $lastNote = -60
     }
-    $spent = Get-Seconds $phaseWatch
+    $spent = [int] $phaseWatch.Elapsed.TotalSeconds
     if ($spent -ge $lastNote + 60) {
         Write-Host ($phase -eq 'start' ? "Waiting to start for $spent s (run status '$($run.status)')." : "Deploying for $spent s (run status '$($run.status)').")
         $lastNote = $spent
