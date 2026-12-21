@@ -6,6 +6,8 @@ section for its version.
 
 ## [Unreleased]
 
+## [2.10.0] - 2026-12-21
+
 ### Added
 - `docs-build`: the bundled Docusaurus template now includes `subzerodev-platform-ui-masthead` 0.0.3, so a
   documentation site can import the shared masthead (`/react` wrapper, SubZeroDev preset and stylesheets)
