@@ -114,8 +114,9 @@ function New-ArtifactStaging {
             }
             $anchor = if (-not $item) { $Root } elseif ($item.PSIsContainer) { $item.FullName } else { $item.DirectoryName }
         }
-        # A platform-specific glob may be empty (for example out/*.dmg on Windows).
-        if (-not $files -and $Required -and -not $leaf.Contains('*')) { throw 'A required artifact path did not produce any eligible files.' }
+        # A platform-specific glob may be empty (for example out/*.dmg on Windows). An Electron handoff also names
+        # files only one OS builds (latest-linux.yml); its package is checked by extension below.
+        if (-not $files -and $Required -and -not $leaf.Contains('*') -and -not $RequiredPackageExtension) { throw 'A required artifact path did not produce any eligible files.' }
         if ($files) { @{ Anchor = $anchor; Files = @($files) } }
     }
     if (-not $selections) {

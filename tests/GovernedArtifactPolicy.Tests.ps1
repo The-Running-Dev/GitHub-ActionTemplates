@@ -195,6 +195,17 @@ Describe 'Constrained artifact staging' {
         Set-Content -LiteralPath (Join-Path $Workspace 'packages' 'Application.bin') 'unexpected payload'
         { New-ArtifactStaging -Root $Workspace -Temp $StageRoot -Paths 'packages' -Classification SignedReleaseStaging -Transport artifact -Required } | Should -Throw '*outside its allowlist*'
     }
+    It 'accepts an Electron handoff that names update metadata only another OS builds' {
+        New-Item -ItemType Directory -Path (Join-Path $Workspace 'out') -Force | Out-Null
+        'x' | Set-Content (Join-Path $Workspace 'out/App.exe')
+        'x' | Set-Content (Join-Path $Workspace 'out/latest.yml')
+        $paths = "out/*.exe`nout/latest.yml`nout/latest-linux.yml"
+        $stage = New-ArtifactStaging -Root $Workspace -Temp $StageRoot -Paths $paths -Classification IntermediateHandoff -Transport artifact -Required -RequiredPackageExtension '\.exe$'
+        (Get-ChildItem $stage -File).Name | Sort-Object | Should -Be @('App.exe', 'latest.yml')
+        { New-ArtifactStaging -Root $Workspace -Temp $StageRoot -Paths $paths -Classification IntermediateHandoff -Transport artifact -Required } | Should -Throw '*did not produce*'
+        { New-ArtifactStaging -Root $Workspace -Temp $StageRoot -Paths 'out/latest.yml' -Classification IntermediateHandoff -Transport artifact -Required -RequiredPackageExtension '\.exe$' } | Should -Throw '*missing a package*'
+    }
+
     It 'supports platform-specific package patterns without accepting an empty required package' {
         $stage = New-ArtifactStaging -Root $Workspace -Temp $StageRoot -Paths "packages/*.dmg`npackages/*.msi" -Classification IntermediateHandoff -Transport artifact -Required
         @(Get-ChildItem -LiteralPath $stage).Name | Should -BeExactly 'Application.msi'
