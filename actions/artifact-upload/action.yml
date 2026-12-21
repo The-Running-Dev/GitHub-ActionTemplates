@@ -1,0 +1,105 @@
+name: Governed artifact upload
+description: Stage approved files, resolve policy and upload with the shared required-transfer semantics.
+inputs:
+  classification:
+    description: The class of this artifact.
+    required: true
+  name:
+    description: Exact artifact name published by this producer.
+    required: true
+  paths:
+    description: Intended workspace-relative file or directory paths, one per line.
+  status:
+    description: Original producer job status before artifact handling.
+    required: true
+  managed-policy:
+    description: The caller repository's SUBZERODEV_ARTIFACT_POLICY variable.
+  managed:
+    description: Require a valid managed policy. Off by default.
+    default: 'false'
+  requested:
+    description: Whether the caller explicitly requested an optional upload.
+    default: 'false'
+  legacy-retention-days:
+    description: Compatibility retention for an explicitly unmanaged caller without a policy.
+    default: '1'
+  transport:
+    description: artifact for the standard uploader or pages for native Pages transport.
+    default: artifact
+  source-root:
+    description: workspace, the fixed image-archive adapter, or the Electron package adapter.
+    default: workspace
+outputs:
+  artifact-id:
+    description: Immutable ID returned by the upload, when successful.
+    value: ${{ steps.upload.outputs.artifact-id || steps.pages.outputs.artifact_id }}
+  artifact-digest:
+    description: Artifact digest when provided by the transport.
+    value: ${{ steps.upload.outputs.artifact-digest }}
+  artifact-url:
+    description: Artifact URL when provided by the transport.
+    value: ${{ steps.upload.outputs.artifact-url }}
+  run-attempt:
+    description: Runner attempt for the artifact ID, for exact-attempt consumers.
+    value: ${{ steps.result.outputs.run-attempt }}
+  classification:
+    description: Resolved artifact classification for a successful upload.
+    value: ${{ steps.result.outputs.classification }}
+  policy-digest:
+    description: SHA-256 fingerprint of the central policy.
+    value: ${{ steps.policy.outputs.policy-digest }}
+  effective-policy-digest:
+    description: SHA-256 fingerprint including repository overrides.
+    value: ${{ steps.policy.outputs.effective-policy-digest }}
+runs:
+  using: composite
+  steps:
+    - id: policy
+      if: ${{ !cancelled() }}
+      shell: pwsh
+      env:
+        INPUT_CLASSIFICATION: ${{ inputs.classification }}
+        INPUT_STATUS: ${{ inputs.status }}
+        INPUT_MANAGED_POLICY: ${{ inputs.managed-policy }}
+        INPUT_MANAGED: ${{ inputs.managed }}
+        INPUT_REQUESTED: ${{ inputs.requested }}
+        INPUT_LEGACY_RETENTION_DAYS: ${{ inputs.legacy-retention-days }}
+      run: '& (Join-Path $env:GITHUB_ACTION_PATH .. artifact-policy artifact-policy.ps1) -RequireClassification -LegacyRetentionDays $env:INPUT_LEGACY_RETENTION_DAYS'
+    - id: staged
+      if: ${{ !cancelled() && steps.policy.outputs.upload == 'true' }}
+      shell: pwsh
+      env:
+        INPUT_CLASSIFICATION: ${{ inputs.classification }}
+        INPUT_NAME: ${{ inputs.name }}
+        INPUT_PATHS: ${{ inputs.paths }}
+        INPUT_TRANSPORT: ${{ inputs.transport }}
+        INPUT_SOURCE_ROOT: ${{ inputs.source-root }}
+        ARTIFACT_REQUIRED: ${{ steps.policy.outputs.required }}
+      run: '& (Join-Path $env:GITHUB_ACTION_PATH prepare.ps1)'
+    - id: upload
+      if: ${{ !cancelled() && steps.staged.outcome == 'success' && steps.staged.outputs.path != '' && inputs.transport == 'artifact' }}
+      continue-on-error: true
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      with:
+        name: ${{ inputs.name }}
+        path: ${{ steps.staged.outputs.path }}
+        retention-days: ${{ steps.policy.outputs.retention-days }}
+        if-no-files-found: error
+        include-hidden-files: false
+    - id: pages
+      if: ${{ !cancelled() && steps.staged.outcome == 'success' && steps.staged.outputs.path != '' && inputs.transport == 'pages' }}
+      continue-on-error: true
+      uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
+      with:
+        name: ${{ inputs.name }}
+        path: ${{ steps.staged.outputs.path }}
+        retention-days: ${{ steps.policy.outputs.retention-days }}
+    - id: result
+      if: ${{ !cancelled() && steps.staged.outcome == 'success' && steps.staged.outputs.path != '' }}
+      shell: pwsh
+      env:
+        INPUT_REQUIRED: ${{ steps.policy.outputs.required }}
+        INPUT_OUTCOME: ${{ inputs.transport == 'pages' && steps.pages.outcome || steps.upload.outcome }}
+        INPUT_ARTIFACT_ID: ${{ steps.upload.outputs.artifact-id || steps.pages.outputs.artifact_id }}
+        INPUT_CLASSIFICATION: ${{ inputs.classification }}
+      run: '& (Join-Path $env:GITHUB_ACTION_PATH result.ps1)'

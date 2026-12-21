@@ -54,17 +54,7 @@ Test-Run 'ci-pester' 'test-results/pester.xml' 'coverage/pester-coverage.xml' 2
 Test-Run 'ci-dotnet' '*.trx' 'coverage.cobertura.xml' 2 3
 
 $diagnostics = @(Get-ChildItem -LiteralPath $artifacts -Directory -Filter 'ci-diagnostics-*')
-if ($diagnostics.Count -ne 2) { throw "Expected 2 .NET diagnostic artifacts, found $($diagnostics.Count)." }
-foreach ($diagnostic in $diagnostics) {
-    Test-Check "$($diagnostic.Name) diagnostics" {
-        $files = @(Get-ChildItem -LiteralPath $diagnostic.FullName -File -Recurse)
-        if ($files.Count -ne 2) { throw 'Expected exactly the JSON and installer log fixture.' }
-        $probe = Get-Content -LiteralPath (Join-Path $diagnostic.FullName 'probe.json') -Raw | ConvertFrom-Json
-        if ($probe.fixture -ne 'dotnet-diagnostics') { throw 'Incorrect diagnostic JSON.' }
-        $log = Get-Content -LiteralPath (Join-Path $diagnostic.FullName 'installer.log') -Raw
-        if ($log.Trim() -ne 'fixture installer evidence') { throw 'Incorrect diagnostic log.' }
-    }
-}
+if ($diagnostics.Count) { throw "Successful tests uploaded $($diagnostics.Count) unexpected .NET diagnostic artifacts." }
 
 if ($ExpectPackage) {
     Test-Check 'ci-npm-package' {
@@ -77,7 +67,7 @@ if ($ExpectPackage) {
         "($($manifest.name)@$($manifest.version))"
     }
 }
-else { Write-Host 'skip ci-npm-package (not built on tags)' }
+elseif (Test-Path -LiteralPath (Join-Path $artifacts 'ci-npm-package')) { throw 'An optional npm package was uploaded without opt-in.' }
 
 if ($ExpectNuGetPackage) {
     Test-Check 'ci-nupkg' {
@@ -87,6 +77,6 @@ if ($ExpectNuGetPackage) {
         "($($packages[0].Name))"
     }
 }
-else { Write-Host 'skip ci-nupkg (not packed on tags)' }
+elseif (Test-Path -LiteralPath (Join-Path $artifacts 'ci-nupkg')) { throw 'An optional NuGet package was uploaded without opt-in.' }
 
 if ($failures.Count) { throw "$($failures.Count) check(s) failed: $($failures -join ', ')." }

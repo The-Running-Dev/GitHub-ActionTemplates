@@ -40,6 +40,10 @@ on:
         description: Environment that holds the credentials. Admit only the default branch.
         type: string
         default: infrastructure
+      artifact-managed:
+        description: Require the central artifact policy. Off by default; set true to fail when the policy variable is missing.
+        type: boolean
+        default: false
       approval-environment:
         description: Deprecated and ignored; the apply no longer waits on an approval environment. Removed in the next major version.
         type: string
@@ -163,12 +167,14 @@ jobs:
 
       # A root with an `encryption` block writes an encrypted plan, unreadable without the passphrase.
       - if: steps.plan.outputs.changes == 'true'
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        uses: $/actions/artifact-upload
         with:
+          classification: IntermediateHandoff
           name: settings-plan
-          path: ${{ steps.plan.outputs.plan-file }}
-          retention-days: 1
-          if-no-files-found: error
+          status: ${{ job.status }}
+          managed-policy: ${{ vars.SUBZERODEV_ARTIFACT_POLICY }}
+          managed: ${{ inputs.artifact-managed }}
+          paths: ${{ inputs.working-directory }}/settings.tfplan
 
   apply:
     name: Apply

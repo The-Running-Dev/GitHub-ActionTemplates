@@ -10,6 +10,10 @@ name: npm package
 on:
   workflow_call:
     inputs:
+      artifact-managed:
+        description: Require the central artifact policy. Off by default; set true to fail when the policy variable is missing.
+        type: boolean
+        default: false
       upload-builds:
         description: Keep an optional downloadable package even without a publishing consumer. Normally passed from a manual-dispatch input.
         type: boolean
@@ -203,33 +207,18 @@ jobs:
           path: ${{ inputs.working-directory }}
           version: ${{ steps.version.outputs.version }}
 
-      - name: package-policy
-        id: package-policy
-        uses: $/actions/artifact-policy
+      - name: Upload governed artifact
+        if: ${{ !cancelled() }}
+        uses: $/actions/artifact-upload
         with:
-          policy: ${{ inputs.upload-builds && 'always' || 'never' }}
-          required: ${{ (inputs.publish && (steps.context.outputs.is-tag == 'true' || (inputs.publish-prereleases && steps.context.outputs.is-default-branch == 'true'))) || (inputs.github-release && steps.context.outputs.is-tag == 'true') }}
-          status: ${{ job.status }}
-          retention-days: ${{ inputs.build-retention-days }}
-          required-retention-days: ${{ inputs.handoff-retention-days }}
-
-      - name: Upload
-        id: upload-1
-        if: steps.package-policy.outputs.upload == 'true'
-        continue-on-error: ${{ steps.package-policy.outputs.required != 'true' }}
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
+          classification: ${{ ((inputs.publish && (steps.context.outputs.is-tag == 'true' || (inputs.publish-prereleases && steps.context.outputs.is-default-branch == 'true'))) || (inputs.github-release && steps.context.outputs.is-tag == 'true')) && 'IntermediateHandoff' || 'OptionalBuild' }}
           name: ${{ inputs.artifact-name }}
-          path: ${{ steps.pack.outputs.tarball }}
-          retention-days: ${{ steps.package-policy.outputs.retention-days }}
-          if-no-files-found: error
-
-      - name: Artifact upload result
-        if: ${{ !cancelled() && steps.upload-1.outcome != 'skipped' && steps.upload-1.outcome != '' }}
-        uses: $/actions/artifact-result
-        with:
-          outcome: ${{ steps.upload-1.outcome }}
-          required: ${{ steps.package-policy.outputs.required }}
+          status: ${{ job.status }}
+          managed-policy: ${{ vars.SUBZERODEV_ARTIFACT_POLICY }}
+          managed: ${{ inputs.artifact-managed }}
+          requested: ${{ inputs.upload-builds }}
+          legacy-retention-days: ${{ ((inputs.publish && (steps.context.outputs.is-tag == 'true' || (inputs.publish-prereleases && steps.context.outputs.is-default-branch == 'true'))) || (inputs.github-release && steps.context.outputs.is-tag == 'true')) && inputs.handoff-retention-days || inputs.build-retention-days }}
+          paths: ${{ steps.pack.outputs.tarball }}
 
   publish:
     name: Publish

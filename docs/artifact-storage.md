@@ -1,8 +1,86 @@
-# Artifact storage and v2 migration
+# Artifact storage and migration
 
-Successful validation should normally create no optional downloadable full build.
-Building, testing, packing, reporting and coverage gates still run. Published GitHub release
-assets and registry packages are separate durable outputs; this policy does not delete them.
+Successful routine CI builds, tests, packs and reports without uploading full builds.
+Publishing and deployment receive their required handoffs. Published GitHub release assets
+and registry packages follow their existing lifecycle.
+
+## Managed uploads
+
+The policy is optional for now: `artifact-managed` defaults to `false`, so a repository without
+`SUBZERODEV_ARTIFACT_POLICY` uses the unmanaged retention settings. Set it to `true` to require the policy.
+
+Pin the canonical template or the `artifact-upload` composite to the reviewed full SHA.
+Pass `vars.SUBZERODEV_ARTIFACT_POLICY`, the class, the artifact name, original producer
+status and explicit workspace paths. The policy variable is issued by SubZeroDev.GitHub
+for one repository name and numeric ID. Its schema and SHA-256 fingerprints of both
+central and effective policy appear in the step summary.
+
+| Class | Eligibility | Default |
+|---|---|---|
+| `OptionalBuild` | Explicit opt-in on a successful manual dispatch | 1 day |
+| `IntermediateHandoff` | Successful producer with a required downstream transfer | 1 day |
+| `Diagnostics` | Failure with eligible diagnostic files | 3 days |
+| `TestResults` | Requested useful report on success or failure | 7 days |
+| `AcceptanceEvidence` | Acceptance evidence on success or failure | 30 days |
+| `ReleaseAcceptanceEvidence` | Release-acceptance evidence on success or failure | 90 days |
+| `SignedReleaseStaging` | Successful producer with required signed staging | 90 days |
+| `DeploymentEvidence` | Deployment evidence on success or failure | 30 days |
+| `DockerBuildRecord` | Explicit opt-in on successful manual dispatch, via Docker buildx | 1 day |
+
+Use the packaging or site workflow's `upload-builds` input for a manual preview. For Node,
+choose `artifact-policy: always` when explicitly requested or `artifact-required: true`
+when a known consumer downloads the output. Inspect each consumer, including separate
+reusable workflows, before changing names, qualified matrix outputs or paths. GitHub Pages
+uses the native Pages artifact; the container publisher receives the exact tested image
+archive and its manifest. Registry publishing, configured default-branch prereleases and
+release-only tags continue to receive their packages. Optional unavailable files and upload
+failures report warnings; required missing files or upload failures fail the producer job.
+Cancellation prevents uploads.
+
+A repository can commit a sparse `.github/artifact-policy.json` with integer lifetimes
+inside central class bounds. For example, the following selects two days of diagnostics
+where the central policy permits it.
+
+```json
+{"SchemaVersion":1,"Classes":{"Diagnostics":{"RetentionDays":2}}}
+```
+
+Missing managed policy, invalid policy, an identity mismatch or an invalid override fails
+resolution. Managed callers use this file for approved overrides. The original retention
+inputs remain available in the legacy v2 contract and for explicitly unmanaged external
+callers with no central policy.
+
+Stage a named output directory, explicit files, or a shallow extension-specific file
+pattern inside the workspace. The adapter rejects unsafe paths, links and ambiguous
+extraction names. It excludes hidden files, temporary files, credential and signing-key
+files and other disallowed paths. Required directories with unsupported ordinary files
+fail so a partial package cannot look successful. Choose narrow outputs and review their
+contents before upload. A filename allowlist cannot inspect every secret in a report or
+inside a package.
+
+## Required handoffs and cleanup
+
+Choose a centrally approved lifetime that covers the longest approval or runner delay.
+If expiry wins, rerun the producer and consumers together. A required handoff still needs
+enough storage for the individual upload. GitHub Pages needs its native deployment input.
+
+The cleanup composite is available for reviewed integration after the mandatory gate is
+proved. Keep its privileged job isolated from untrusted execution. Pass a static contract
+with every exact producer and consumer job name, including distinct matrix legs, and every
+durable evidence name and classification. Supply exact uploaded IDs, attempts,
+classifications and policy fingerprints from producer outputs and exact downloaded IDs
+and attempts from successful consumers. The gate must prove the contract is complete and
+receipts come from these jobs and trusted pinned steps before cleanup is enabled. GitHub's
+artifact inventory alone cannot attest to a download or classification.
+
+The helper checks the active repository, run, attempt and revision, the committed sparse
+override, ordered job success and the actual IDs and retention of the evidence. It
+revalidates before each exact-ID deletion and verifies absence after each deletion. Any
+uncertainty stops cleanup and preserves pending artifacts for their normal expiry. Use
+`actions: write` and `contents: read` on the isolated cleanup job only. Historical artifacts,
+durable evidence and signed recovery files are outside this deletion workflow.
+
+## Legacy v2 contract
 
 | Output | Default | Upload failure |
 |---|---|---|

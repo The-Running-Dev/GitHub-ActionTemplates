@@ -3,6 +3,16 @@ description: Decide whether an optional or required artifact should be uploaded 
 author: The-Running-Dev
 
 inputs:
+  classification:
+    description: Governed artifact class. Legacy policy inputs apply only when this is omitted.
+  managed-policy:
+    description: The caller repository's SUBZERODEV_ARTIFACT_POLICY variable.
+  managed:
+    description: Require a valid repository-bound central policy.
+    default: 'false'
+  requested:
+    description: Explicit request for an optional artifact.
+    default: 'false'
   policy:
     description: 'Optional upload policy: never, failure or always. Required transfers are independent.'
     default: never
@@ -20,6 +30,12 @@ inputs:
     default: '1'
 
 outputs:
+  policy-digest:
+    description: SHA-256 fingerprint of the central policy.
+    value: ${{ steps.policy.outputs.policy-digest }}
+  effective-policy-digest:
+    description: SHA-256 fingerprint including repository overrides.
+    value: ${{ steps.policy.outputs.effective-policy-digest }}
   upload:
     description: Whether this producer should upload.
     value: ${{ steps.policy.outputs.upload }}
@@ -36,6 +52,10 @@ runs:
     - id: policy
       shell: pwsh
       env:
+        INPUT_CLASSIFICATION: ${{ inputs.classification }}
+        INPUT_MANAGED_POLICY: ${{ inputs.managed-policy }}
+        INPUT_MANAGED: ${{ inputs.managed }}
+        INPUT_REQUESTED: ${{ inputs.requested }}
         INPUT_POLICY: ${{ inputs.policy }}
         INPUT_REQUIRED: ${{ inputs.required }}
         INPUT_STATUS: ${{ inputs.status }}

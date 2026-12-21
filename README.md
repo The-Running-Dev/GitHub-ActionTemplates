@@ -1,12 +1,14 @@
-# GitHub-ActionTemplates
+# SubZeroDev.GitHub.ActionTemplates
 
 Reusable GitHub Actions workflows and composite actions for building, testing, versioning and
 publishing projects. The goal is that a consuming repository's workflow is a few lines that
 call a template, with every decision (version, publish or not, image name) made the same way
 in every repository.
 
-> **v2:** successful validation does not upload optional full builds by default.
-> Required publishing/deployment transfers remain enabled. See [artifact storage and migration](docs/artifact-storage.md).
+Managed callers use the canonical repository and an approved full commit SHA. Existing v1
+and v2 examples in this guide refer to the legacy repository. See the [artifact storage
+contract](docs/artifact-storage.md), [policy checker](docs/artifact-policy-gate.md), and
+[repository bootstrap plan](docs/artifact-policy-bootstrap.md).
 
 ## Workflows
 
@@ -105,6 +107,11 @@ jobs:
 ```
 
 ## Versioning and pinning
+
+For managed callers, use `The-Running-Dev/SubZeroDev.GitHub.ActionTemplates/.github/workflows/<file>@<approved-full-SHA>`
+or `The-Running-Dev/SubZeroDev.GitHub.ActionTemplates/actions/<name>@<approved-full-SHA>`.
+The bootstrap seed is old v2 source. A managed pin becomes available after review and hosted
+verification in the canonical repository.
 
 Releases are `vX.Y.Z` tags with notes from [CHANGELOG.md](CHANGELOG.md). Each release also
 moves the major tag to the same commit:

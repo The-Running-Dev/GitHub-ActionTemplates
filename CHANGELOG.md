@@ -6,6 +6,15 @@ section for its version.
 
 ## [Unreleased]
 
+### Changed
+- The central artifact policy is optional for now: `artifact-managed` and `managed` default to `false`, and
+  no repository is forced to have `SUBZERODEV_ARTIFACT_POLICY`. Enforcement returns with the move to
+  `SubZeroDev.GitHub.ActionTemplates`.
+
+### Fixed
+- `settings.yml` uploads its saved plan through the governed adapter, which now accepts `.tfplan` in
+  handoffs.
+
 ## [2.10.0] - 2026-12-21
 
 ### Added

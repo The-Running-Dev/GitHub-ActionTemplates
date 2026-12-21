@@ -13,6 +13,10 @@ name: .NET
 on:
   workflow_call:
     inputs:
+      artifact-managed:
+        description: Require the central artifact policy. Off by default; set true to fail when the policy variable is missing.
+        type: boolean
+        default: false
       diagnostic-policy:
         description: 'Optional test/coverage/diagnostic uploads: never, failure or always. Reports and validation still run.'
         type: string
@@ -22,11 +26,11 @@ on:
         type: boolean
         default: false
       build-retention-days:
-        description: Days to keep explicitly requested optional packages (1-90).
+        description: External compatibility only. Managed retention comes from central artifact policy.
         type: number
         default: 1
       handoff-retention-days:
-        description: Days to keep packages required by publishing or a GitHub release (1-90); allow for approvals and delayed jobs.
+        description: External compatibility only. Managed retention comes from central artifact policy.
         type: number
         default: 1
       os:
@@ -129,7 +133,7 @@ on:
         type: string
         default: dotnet-diagnostics
       retention-days:
-        description: Days to keep optional test results and diagnostics (1-90).
+        description: External compatibility only. Managed retention comes from central artifact policy.
         type: number
         default: 3
       pack:
@@ -340,54 +344,32 @@ jobs:
         with:
           scripts: ${{ inputs.post-build }}
 
-      - name: diagnostic-policy
-        id: diagnostic-policy
-        if: ${{ !cancelled() }}
-        uses: $/actions/artifact-policy
+      - name: Upload test reports
+        if: ${{ !cancelled() && inputs.diagnostic-policy != 'never' && steps.test.outputs.results != '' }}
+        uses: $/actions/artifact-upload
         with:
-          policy: ${{ inputs.diagnostic-policy }}
-          required: false
-          status: ${{ job.status }}
-          retention-days: ${{ inputs.retention-days }}
-
-      - name: Upload
-        id: upload-1
-        if: ${{ !cancelled() && steps.diagnostic-policy.outputs.upload == 'true' && steps.test.outputs.results != '' }}
-        continue-on-error: true
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
+          classification: ${{ job.status == 'failure' && 'Diagnostics' || 'TestResults' }}
           name: ${{ inputs.artifact-name }}-${{ matrix.os }}
-          path: |
+          status: ${{ job.status }}
+          managed-policy: ${{ vars.SUBZERODEV_ARTIFACT_POLICY }}
+          managed: ${{ inputs.artifact-managed }}
+          paths: |
             ${{ steps.test.outputs.results }}
             ${{ steps.test.outputs.coverage-report }}
-          retention-days: ${{ inputs.retention-days }}
-          if-no-files-found: warn
+          requested: ${{ inputs.diagnostic-policy == 'always' }}
+          legacy-retention-days: ${{ inputs.retention-days }}
 
-      - name: Artifact upload result
-        if: ${{ !cancelled() && steps.upload-1.outcome != 'skipped' && steps.upload-1.outcome != '' }}
-        uses: $/actions/artifact-result
+      - name: Upload declared diagnostics
+        if: ${{ !cancelled() && inputs.diagnostic-policy != 'never' && inputs.diagnostic-artifact-paths != '' }}
+        uses: $/actions/artifact-upload
         with:
-          outcome: ${{ steps.upload-1.outcome }}
-          required: false
-
-      - name: Upload diagnostics
-        id: upload-2
-        if: ${{ !cancelled() && steps.diagnostic-policy.outputs.upload == 'true' && inputs.diagnostic-artifact-paths != '' }}
-        continue-on-error: true
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
+          classification: Diagnostics
           name: ${{ inputs.diagnostic-artifact-name }}-${{ matrix.os }}
-          path: ${{ inputs.diagnostic-artifact-paths }}
-          retention-days: ${{ inputs.retention-days }}
-          if-no-files-found: warn
-          include-hidden-files: false
-
-      - name: Artifact upload result
-        if: ${{ !cancelled() && steps.upload-2.outcome != 'skipped' && steps.upload-2.outcome != '' }}
-        uses: $/actions/artifact-result
-        with:
-          outcome: ${{ steps.upload-2.outcome }}
-          required: false
+          status: ${{ job.status }}
+          managed-policy: ${{ vars.SUBZERODEV_ARTIFACT_POLICY }}
+          managed: ${{ inputs.artifact-managed }}
+          paths: ${{ inputs.diagnostic-artifact-paths }}
+          legacy-retention-days: ${{ inputs.retention-days }}
 
   pack:
     name: Pack
@@ -461,33 +443,18 @@ jobs:
           args: ${{ inputs.pack-args }}
           enable-windows-targeting: ${{ inputs.enable-windows-targeting }}
 
-      - name: package-policy
-        id: package-policy
-        uses: $/actions/artifact-policy
+      - name: Upload build output
+        if: ${{ !cancelled() }}
+        uses: $/actions/artifact-upload
         with:
-          policy: ${{ inputs.upload-builds && 'always' || 'never' }}
-          required: ${{ (inputs.publish && (steps.context.outputs.is-tag == 'true' || (inputs.publish-prereleases && steps.context.outputs.is-default-branch == 'true'))) || (inputs.github-release && steps.context.outputs.is-tag == 'true') }}
-          status: ${{ job.status }}
-          retention-days: ${{ inputs.build-retention-days }}
-          required-retention-days: ${{ inputs.handoff-retention-days }}
-
-      - name: Upload
-        id: upload-3
-        if: steps.package-policy.outputs.upload == 'true'
-        continue-on-error: ${{ steps.package-policy.outputs.required != 'true' }}
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
+          classification: ${{ ((inputs.publish && (steps.context.outputs.is-tag == 'true' || (inputs.publish-prereleases && steps.context.outputs.is-default-branch == 'true'))) || (inputs.github-release && steps.context.outputs.is-tag == 'true')) && 'IntermediateHandoff' || 'OptionalBuild' }}
           name: ${{ inputs.package-artifact-name }}
-          path: ${{ steps.pack.outputs.destination }}
-          retention-days: ${{ steps.package-policy.outputs.retention-days }}
-          if-no-files-found: error
-
-      - name: Artifact upload result
-        if: ${{ !cancelled() && steps.upload-3.outcome != 'skipped' && steps.upload-3.outcome != '' }}
-        uses: $/actions/artifact-result
-        with:
-          outcome: ${{ steps.upload-3.outcome }}
-          required: ${{ steps.package-policy.outputs.required }}
+          status: ${{ job.status }}
+          managed-policy: ${{ vars.SUBZERODEV_ARTIFACT_POLICY }}
+          managed: ${{ inputs.artifact-managed }}
+          paths: ${{ steps.pack.outputs.packages }}
+          requested: ${{ inputs.upload-builds }}
+          legacy-retention-days: ${{ ((inputs.publish && (steps.context.outputs.is-tag == 'true' || (inputs.publish-prereleases && steps.context.outputs.is-default-branch == 'true'))) || (inputs.github-release && steps.context.outputs.is-tag == 'true')) && inputs.handoff-retention-days || inputs.build-retention-days }}
 
   publish:
     name: Publish

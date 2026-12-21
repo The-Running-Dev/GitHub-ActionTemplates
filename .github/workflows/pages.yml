@@ -10,6 +10,10 @@ name: Pages
 on:
   workflow_call:
     inputs:
+      artifact-managed:
+        description: Require the central artifact policy. Off by default; set true to fail when the policy variable is missing.
+        type: boolean
+        default: false
       upload-builds:
         description: Keep an optional downloadable site when no deployment consumes it. Normally a manual opt-in.
         type: boolean
@@ -212,32 +216,19 @@ jobs:
           working-directory: ${{ inputs.working-directory }}
           spa: ${{ inputs.spa }}
 
-      - name: site-policy
-        id: site-policy
-        uses: $/actions/artifact-policy
+      - name: Upload governed artifact
+        if: ${{ !cancelled() }}
+        uses: $/actions/artifact-upload
         with:
-          policy: ${{ inputs.upload-builds && 'always' || 'never' }}
-          required: ${{ inputs.deploy && steps.context.outputs.should-publish == 'true' }}
-          status: ${{ job.status }}
-          retention-days: ${{ inputs.retention-days }}
-          required-retention-days: ${{ inputs.handoff-retention-days }}
-
-      - name: Upload
-        id: upload-1
-        if: steps.site-policy.outputs.upload == 'true'
-        continue-on-error: ${{ steps.site-policy.outputs.required != 'true' }}
-        uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
-        with:
-          path: ${{ steps.site.outputs.path }}
+          classification: ${{ (inputs.deploy && steps.context.outputs.should-publish == 'true') && 'IntermediateHandoff' || 'OptionalBuild' }}
           name: ${{ inputs.artifact-name }}
-          retention-days: ${{ steps.site-policy.outputs.retention-days }}
-
-      - name: Artifact upload result
-        if: ${{ !cancelled() && steps.upload-1.outcome != 'skipped' && steps.upload-1.outcome != '' }}
-        uses: $/actions/artifact-result
-        with:
-          outcome: ${{ steps.upload-1.outcome }}
-          required: ${{ steps.site-policy.outputs.required }}
+          status: ${{ job.status }}
+          managed-policy: ${{ vars.SUBZERODEV_ARTIFACT_POLICY }}
+          managed: ${{ inputs.artifact-managed }}
+          requested: ${{ inputs.upload-builds }}
+          legacy-retention-days: ${{ (inputs.deploy && steps.context.outputs.should-publish == 'true') && inputs.handoff-retention-days || inputs.retention-days }}
+          transport: pages
+          paths: ${{ steps.site.outputs.path }}
 
   deploy:
     name: Deploy

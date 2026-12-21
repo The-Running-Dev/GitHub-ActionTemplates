@@ -1,46 +1,50 @@
 #Requires -Modules @{ ModuleName = 'Pester'; ModuleVersion = '5.5.0' }
-BeforeAll { $script:WorkflowRoot = Join-Path $PSScriptRoot '..' '.github' 'workflows' }
-Describe 'Package consumers retain required transport' {
-    It '<_> includes both registry and release-only consumers and branch prereleases' -ForEach @('dotnet.yml', 'npm-package.yml') {
-        $workflow = Get-Content (Join-Path $WorkflowRoot $_) -Raw
-        $policy = [regex]::Match($workflow, '(?ms)^      - name: package-policy\r?\n.*?(?=^      - name: Upload)').Value
-        $policy | Should -Match 'inputs.publish &&'
-        $policy | Should -Match 'inputs.publish-prereleases && steps.context.outputs.is-default-branch'
-        $policy | Should -Match '\|\| \(inputs.github-release && steps.context.outputs.is-tag'
-        $workflow | Should -Match 'continue-on-error: \$\{\{ steps.package-policy.outputs.required != ''true'' \}\}'
-        $policy | Should -Match 'required-retention-days: \$\{\{ inputs.handoff-retention-days \}\}'
-        $workflow | Should -Match 'upload-builds:\s+description:[^\r\n]+\s+type: boolean\s+default: false'
-    }
+BeforeAll {
+    $script:WorkflowRoot = Join-Path $PSScriptRoot '..' '.github' 'workflows'
+    $script:Uploader = Get-Content -Raw (Join-Path $PSScriptRoot '..' 'actions' 'artifact-upload' 'action.yml')
 }
-Describe 'Electron package retains required transport' {
-    It 'uploads the packages for a tag release and treats a failed upload as fatal' {
-        $workflow = Get-Content (Join-Path $WorkflowRoot 'electron-package.yml') -Raw
-        $policy = [regex]::Match($workflow, '(?ms)^      - name: package-policy\r?\n.*?(?=^      - name: Upload)').Value
-        $policy | Should -Match 'required: \$\{\{ inputs.github-release && steps.context.outputs.is-tag == ''true'' \}\}'
-        $policy | Should -Match 'required-retention-days: \$\{\{ inputs.handoff-retention-days \}\}'
-        $workflow | Should -Match 'continue-on-error: \$\{\{ steps.package-policy.outputs.required != ''true'' \}\}'
-        $workflow | Should -Match 'if-no-files-found: error'
+
+Describe 'Required artifact transports' {
+    It '<_> keeps registry, branch prerelease and release-only transfers' -ForEach @('dotnet.yml', 'npm-package.yml') {
+        $workflow = Get-Content (Join-Path $WorkflowRoot $_) -Raw
+        $workflow | Should -Match 'classification: .*inputs.publish &&.*IntermediateHandoff'
+        $workflow | Should -Match 'inputs.publish-prereleases && steps.context.outputs.is-default-branch'
+        $workflow | Should -Match '\|\| \(inputs.github-release && steps.context.outputs.is-tag'
+        $workflow | Should -Match 'legacy-retention-days: .*inputs.handoff-retention-days'
         $workflow | Should -Match 'upload-builds:\s+description:[^\r\n]+\s+type: boolean\s+default: false'
+        $Uploader | Should -Match 'ARTIFACT_REQUIRED: .*steps.policy.outputs.required'
+        $Uploader | Should -Match 'if-no-files-found: error'
     }
-    It 'creates a draft release and publishes it only after the files are attached' {
+    It 'keeps the Electron tag packages and attaches them before publication' {
         $workflow = Get-Content (Join-Path $WorkflowRoot 'electron-package.yml') -Raw
+        $workflow | Should -Match 'classification: .*inputs.github-release && steps.context.outputs.is-tag.*IntermediateHandoff'
+        $workflow | Should -Match 'legacy-retention-days: .*inputs.handoff-retention-days'
+        $workflow | Should -Match 'upload-builds:\s+description:[^\r\n]+\s+type: boolean\s+default: false'
         $release = [regex]::Match($workflow, '(?ms)^  release:.*').Value
         $release | Should -Match 'draft: true'
         $release.IndexOf('actions/github-release') | Should -BeLessThan $release.IndexOf('actions/publish-release')
         $release.IndexOf('actions/release-files') | Should -BeLessThan $release.IndexOf('actions/github-release')
     }
-}
-Describe 'Default storage limits' {
-    It 'disables Docker records on both build paths and keeps the required image archive' {
+    It 'disables Docker records by default and keeps the required tested image' {
         $workflow = Get-Content (Join-Path $WorkflowRoot 'container.yml') -Raw
         $workflow | Should -Match 'upload-build-records:\s+description:[^\r\n]+\s+type: boolean\s+default: false'
-        ([regex]::Matches($workflow, 'DOCKER_BUILD_RECORD_UPLOAD:')).Count | Should -Be 2
-        $workflow | Should -Match 'retention-days: \$\{\{ inputs.handoff-retention-days \}\}'
-        $workflow | Should -Match 'if-no-files-found: error'
+        ([regex]::Matches($workflow, 'classification: DockerBuildRecord')).Count | Should -Be 2
+        ([regex]::Matches($workflow, 'DOCKER_BUILD_RECORD_UPLOAD: .*steps.record-policy.outputs.upload')).Count | Should -Be 2
+        ([regex]::Matches($workflow, 'DOCKER_BUILD_RECORD_RETENTION_DAYS: .*steps.record-policy.outputs.retention-days')).Count | Should -Be 2
+        $workflow | Should -Match 'classification: IntermediateHandoff'
+        $workflow | Should -Match 'source-root: image-archive'
     }
-    It '<_> uploads a site for deployment or explicit opt-in, not every preview' -ForEach @('docs.yml', 'pages.yml') {
+    It '<_> classifies the deployment handoff and uses the native adapter' -ForEach @('docs.yml', 'pages.yml') {
         $workflow = Get-Content (Join-Path $WorkflowRoot $_) -Raw
-        $workflow | Should -Match 'required: \$\{\{ inputs.deploy && steps.context.outputs.should-publish == ''true'' \}\}'
-        $workflow | Should -Match 'retention-days: \$\{\{ steps.site-policy.outputs.retention-days \}\}'
+        $workflow | Should -Match 'classification: .*inputs.deploy && steps.context.outputs.should-publish.*IntermediateHandoff'
+        $workflow | Should -Match 'transport: pages'
+        $Uploader | Should -Match 'uses: actions/upload-pages-artifact@[0-9a-f]{40}'
+        $Uploader | Should -Match 'steps.pages.outputs.artifact_id'
+    }
+    It 'keeps raw artifact upload inside the managed adapter' {
+        $workflows = Get-ChildItem -LiteralPath $WorkflowRoot -Filter '*.yml' | Get-Content -Raw
+        ($workflows -join [Environment]::NewLine) | Should -Not -Match 'uses: actions/upload-(pages-)?artifact@'
+        ([regex]::Matches($Uploader, 'retention-days: .*steps.policy.outputs.retention-days')).Count | Should -Be 2
+        $Uploader | Should -Match 'include-hidden-files: false'
     }
 }

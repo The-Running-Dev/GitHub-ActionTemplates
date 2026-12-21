@@ -177,7 +177,7 @@ Describe 'dotnet-test' {
         $result = Invoke-Action 'dotnet-test' $workspace
 
         $result.ExitCode | Should -Not -Be 0
-        Get-Flat $result.Log | Should -Match "set 'solution'"
+        Get-Flat $result.Log | Should -Match "set\s+'solution'"
         $result.Dotnet | Should -BeNullOrEmpty
     }
 }

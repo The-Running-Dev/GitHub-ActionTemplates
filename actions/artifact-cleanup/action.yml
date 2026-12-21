@@ -1,0 +1,26 @@
+name: Verified handoff cleanup
+description: Delete exact disposable handoff IDs after completed consumers and durable evidence are verified.
+inputs:
+  contract:
+    description: Reviewed JSON naming every handoff producer, consumer job and expected durable evidence artifact.
+    required: true
+  receipts:
+    description: JSON constructed from the producers' and consumers' explicit exact-attempt outputs.
+    required: true
+  managed-policy:
+    description: The caller repository's SUBZERODEV_ARTIFACT_POLICY variable.
+    required: true
+  token:
+    description: The current repository's GitHub Actions token with actions write and contents read permissions.
+    required: true
+runs:
+  using: composite
+  steps:
+    - name: Verify and delete disposable handoffs
+      shell: pwsh
+      env:
+        INPUT_CONTRACT: ${{ inputs.contract }}
+        INPUT_RECEIPTS: ${{ inputs.receipts }}
+        INPUT_MANAGED_POLICY: ${{ inputs.managed-policy }}
+        INPUT_TOKEN: ${{ inputs.token }}
+      run: '& (Join-Path $env:GITHUB_ACTION_PATH artifact-cleanup.ps1)'
