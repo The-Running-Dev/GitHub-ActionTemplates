@@ -2,3 +2,8 @@
 # core-js's postinstall only prints a funding message.
 allowBuilds:
   core-js: false
+
+# Our own package, pinned exactly. This version alone skips pnpm's 24-hour release-age wait, so a
+# site could adopt it the day it shipped. Later versions wait as usual.
+minimumReleaseAgeExclude:
+  - subzerodev-platform-ui-masthead@0.0.3
