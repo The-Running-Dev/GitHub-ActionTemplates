@@ -28,7 +28,7 @@ function Test-ArtifactExtension([string] $Name, [string] $Classification, [strin
         'DeploymentEvidence' { return $Name -match '\.(json|sha256|txt|xml)$' }
         'SignedReleaseStaging' { return $Name -match '\.(zip|tar|gz|tgz|7z|msi|msix|exe|dll|pdb|cat|sig|asc|sha256|sha512|json|yml|yaml|txt|blockmap|dmg|appimage|deb|rpm|nupkg|snupkg)$' }
         { $_ -in 'IntermediateHandoff', 'OptionalBuild' } {
-            return $siteAsset -or $Name -match '\.(zip|tar|gz|tgz|7z|msi|msix|appx|pkg|exe|dll|pdb|cat|dmg|appimage|deb|rpm|nupkg|snupkg|md|sha256|sha512|sig|yml|yaml|blockmap|node|so|dylib|log|trx|info)$'
+            return $siteAsset -or $Name -match '\.(zip|tar|gz|tgz|7z|msi|msix|appx|pkg|exe|dll|pdb|cat|dmg|appimage|deb|rpm|nupkg|snupkg|md|sha256|sha512|sig|yml|yaml|blockmap|node|so|dylib|log|trx|info|tfplan)$'
         }
         default { return $false }
     }

@@ -6,6 +6,9 @@ and registry packages follow their existing lifecycle.
 
 ## Managed uploads
 
+The policy is optional for now: `artifact-managed` defaults to `false`, so a repository without
+`SUBZERODEV_ARTIFACT_POLICY` uses the unmanaged retention settings. Set it to `true` to require the policy.
+
 Pin the canonical template or the `artifact-upload` composite to the reviewed full SHA.
 Pass `vars.SUBZERODEV_ARTIFACT_POLICY`, the class, the artifact name, original producer
 status and explicit workspace paths. The policy variable is issued by SubZeroDev.GitHub

@@ -9,7 +9,7 @@ inputs:
     description: The caller repository's SUBZERODEV_ARTIFACT_POLICY variable.
   managed:
     description: Require a valid repository-bound central policy.
-    default: 'true'
+    default: 'false'
   requested:
     description: Explicit request for an optional artifact.
     default: 'false'

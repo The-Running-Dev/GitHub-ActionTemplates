@@ -10,9 +10,9 @@ on:
   workflow_call:
     inputs:
       artifact-managed:
-        description: Require central artifact policy. External callers may explicitly use false.
+        description: Require the central artifact policy. Off by default; set true to fail when the policy variable is missing.
         type: boolean
-        default: true
+        default: false
       diagnostic-policy:
         description: 'Optional test/coverage/diagnostic uploads: never, failure or always. Reports and validation still run.'
         type: string

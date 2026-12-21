@@ -15,8 +15,8 @@ inputs:
   managed-policy:
     description: The caller repository's SUBZERODEV_ARTIFACT_POLICY variable.
   managed:
-    description: Require a valid managed policy. Only external callers may explicitly use false.
-    default: 'true'
+    description: Require a valid managed policy. Off by default.
+    default: 'false'
   requested:
     description: Whether the caller explicitly requested an optional upload.
     default: 'false'

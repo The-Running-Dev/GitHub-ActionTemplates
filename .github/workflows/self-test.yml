@@ -145,7 +145,7 @@ jobs:
       id-token: write
     uses: $/.github/workflows/docs.yml
     with:
-      artifact-managed: ${{ (startsWith(github.repository, 'The-Running-Dev/SubZeroDev.') || startsWith(github.repository, 'AbsoluteZeroDev/SubZeroDev.') || github.repository == 'The-Running-Dev/GitHub-ActionTemplates') }}
+      artifact-managed: false
       source: tests/fixtures/docusaurus
       deploy: false
       artifact-name: docs-template
@@ -159,7 +159,7 @@ jobs:
       id-token: write
     uses: $/.github/workflows/docs.yml
     with:
-      artifact-managed: ${{ (startsWith(github.repository, 'The-Running-Dev/SubZeroDev.') || startsWith(github.repository, 'AbsoluteZeroDev/SubZeroDev.') || github.repository == 'The-Running-Dev/GitHub-ActionTemplates') }}
+      artifact-managed: false
       source: tests/fixtures/docs-node
       builder: node
       deploy: false
@@ -174,7 +174,7 @@ jobs:
       id-token: write
     uses: $/.github/workflows/pages.yml
     with:
-      artifact-managed: ${{ (startsWith(github.repository, 'The-Running-Dev/SubZeroDev.') || startsWith(github.repository, 'AbsoluteZeroDev/SubZeroDev.') || github.repository == 'The-Running-Dev/GitHub-ActionTemplates') }}
+      artifact-managed: false
       working-directory: tests/fixtures/pages-app
       env: PAGES_FIXTURE_VALUE=from-env
       base-path: /self-test/
@@ -216,7 +216,7 @@ jobs:
       contents: read
     uses: $/.github/workflows/node-ci.yml
     with:
-      artifact-managed: ${{ (startsWith(github.repository, 'The-Running-Dev/SubZeroDev.') || startsWith(github.repository, 'AbsoluteZeroDev/SubZeroDev.') || github.repository == 'The-Running-Dev/GitHub-ActionTemplates') }}
+      artifact-managed: false
       working-directory: tests/fixtures/node-app
       os: '["ubuntu-latest", "windows-latest"]'
       scripts: lint test
@@ -239,7 +239,7 @@ jobs:
       contents: write
     uses: $/.github/workflows/electron-package.yml
     with:
-      artifact-managed: ${{ (startsWith(github.repository, 'The-Running-Dev/SubZeroDev.') || startsWith(github.repository, 'AbsoluteZeroDev/SubZeroDev.') || github.repository == 'The-Running-Dev/GitHub-ActionTemplates') }}
+      artifact-managed: false
       working-directory: tests/fixtures/electron-app
       post-package: tests/fixtures/electron-app/Test-Package.ps1
       artifacts: |
@@ -287,7 +287,7 @@ jobs:
       contents: read
     uses: $/.github/workflows/pwsh-ci.yml
     with:
-      artifact-managed: ${{ (startsWith(github.repository, 'The-Running-Dev/SubZeroDev.') || startsWith(github.repository, 'AbsoluteZeroDev/SubZeroDev.') || github.repository == 'The-Running-Dev/GitHub-ActionTemplates') }}
+      artifact-managed: false
       os: '["ubuntu-latest", "windows-latest"]'
       paths: tests/fixtures/pwsh-module
       analyzer: true
@@ -308,7 +308,7 @@ jobs:
       id-token: write
     uses: $/.github/workflows/npm-package.yml
     with:
-      artifact-managed: ${{ (startsWith(github.repository, 'The-Running-Dev/SubZeroDev.') || startsWith(github.repository, 'AbsoluteZeroDev/SubZeroDev.') || github.repository == 'The-Running-Dev/GitHub-ActionTemplates') }}
+      artifact-managed: false
       working-directory: tests/fixtures/npm-lib
       publish: false
       github-release: false
@@ -325,7 +325,7 @@ jobs:
       id-token: write
     uses: $/.github/workflows/dotnet.yml
     with:
-      artifact-managed: ${{ (startsWith(github.repository, 'The-Running-Dev/SubZeroDev.') || startsWith(github.repository, 'AbsoluteZeroDev/SubZeroDev.') || github.repository == 'The-Running-Dev/GitHub-ActionTemplates') }}
+      artifact-managed: false
       working-directory: tests/fixtures/dotnet-solution
       os: '["ubuntu-latest", "windows-latest"]'
       dotnet-version: 10.0.x
@@ -352,7 +352,7 @@ jobs:
       id-token: write
     uses: $/.github/workflows/dotnet.yml
     with:
-      artifact-managed: ${{ (startsWith(github.repository, 'The-Running-Dev/SubZeroDev.') || startsWith(github.repository, 'AbsoluteZeroDev/SubZeroDev.') || github.repository == 'The-Running-Dev/GitHub-ActionTemplates') }}
+      artifact-managed: false
       working-directory: tests/fixtures/dotnet-platforms
       os: '["ubuntu-latest", "windows-latest"]'
       image-os: '["ubuntu-latest"]'
@@ -432,7 +432,7 @@ jobs:
       attestations: write
     uses: $/.github/workflows/container.yml
     with:
-      artifact-managed: ${{ (startsWith(github.repository, 'The-Running-Dev/SubZeroDev.') || startsWith(github.repository, 'AbsoluteZeroDev/SubZeroDev.') || github.repository == 'The-Running-Dev/GitHub-ActionTemplates') }}
+      artifact-managed: false
       context: tests/fixtures/container
       image-name: ghat-fixture
       build-args: FIXTURE_TEXT=from-build-arg
@@ -557,7 +557,7 @@ jobs:
       contents: read
     uses: $/.github/workflows/node-ci.yml
     with:
-      artifact-managed: ${{ (startsWith(github.repository, 'The-Running-Dev/SubZeroDev.') || startsWith(github.repository, 'AbsoluteZeroDev/SubZeroDev.') || github.repository == 'The-Running-Dev/GitHub-ActionTemplates') }}
+      artifact-managed: false
       working-directory: tests/fixtures/node-app
       scripts: test
       artifacts: tests/fixtures/node-app/test-results/junit.xml
@@ -571,7 +571,7 @@ jobs:
       id-token: write
     uses: $/.github/workflows/dotnet.yml
     with:
-      artifact-managed: ${{ (startsWith(github.repository, 'The-Running-Dev/SubZeroDev.') || startsWith(github.repository, 'AbsoluteZeroDev/SubZeroDev.') || github.repository == 'The-Running-Dev/GitHub-ActionTemplates') }}
+      artifact-managed: false
       working-directory: tests/fixtures/dotnet-solution
       dotnet-version: 10.0.x
       pack: ${{ github.ref_type != 'tag' }}

@@ -11,7 +11,7 @@ if ($classification) {
     Import-Module (Join-Path $PSScriptRoot '..' '_lib' 'ArtifactPolicy.psm1') -Force
     Import-Module (Join-Path $PSScriptRoot '..' '_lib' 'ArtifactPaths.psm1') -Force
     $raw = $env:INPUT_MANAGED_POLICY
-    $managed = Get-ActionInput 'managed' 'true'
+    $managed = Get-ActionInput 'managed' 'false'
     $requested = Get-ActionInput 'requested' 'false'
     if ($managed -cnotin @('true', 'false') -or $requested -cnotin @('true', 'false')) { throw 'managed and requested must be true or false.' }
     $managedRepository = $env:GITHUB_REPOSITORY -match '^(The-Running-Dev|AbsoluteZeroDev)/SubZeroDev\.' -or
@@ -28,7 +28,7 @@ if ($classification) {
         Set-ActionOutput 'effective-policy-digest' $policy.EffectiveDigest
     }
     else {
-        if ($managedRepository -or $managed -ceq 'true') { throw 'Managed artifact policy variable is missing.' }
+        if ($managed -ceq 'true') { throw 'Managed artifact policy variable is missing.' }
         if (Get-ArtifactOverrideFile $env:GITHUB_WORKSPACE) { throw 'Repository artifact overrides require a valid managed policy.' }
         Add-ActionSummary 'Artifact policy: external legacy compatibility settings.'
     }

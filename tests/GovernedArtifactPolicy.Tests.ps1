@@ -98,7 +98,7 @@ Describe 'Managed artifact contract' {
         $result.Log | Should -Match '::warning::Optional artifact upload failed'
         $result.Outputs.ContainsKey('run-attempt') | Should -BeFalse
     }
-    It 'refuses opt-out for managed namespaces and legacy templates and rejects fractional external retention' {
+    It 'requires a policy only when managed is true and rejects fractional unmanaged retention' {
         $inputs = @{
             INPUT_CLASSIFICATION = 'OptionalBuild'; INPUT_MANAGED = 'false'; INPUT_MANAGED_POLICY = ''
             INPUT_REQUESTED = 'true'; INPUT_RETENTION_DAYS = '1.5'; GITHUB_REPOSITORY = 'AbsoluteZeroDev/SubZeroDev.Project'
@@ -108,11 +108,13 @@ Describe 'Managed artifact contract' {
         foreach ($name in $inputs.Keys) { $previous[$name] = [Environment]::GetEnvironmentVariable($name); [Environment]::SetEnvironmentVariable($name, $inputs[$name]) }
         try {
             $entry = Join-Path $ActionsDir 'artifact-policy' 'artifact-policy.ps1'
-            { & $entry -RequireClassification } | Should -Throw '*missing*'
-            $env:GITHUB_REPOSITORY = 'The-Running-Dev/SubZeroDev.Project'
-            { & $entry -RequireClassification } | Should -Throw '*missing*'
-            $env:GITHUB_REPOSITORY = 'The-Running-Dev/GitHub-ActionTemplates'
-            { & $entry -RequireClassification } | Should -Throw '*missing*'
+            foreach ($repository in 'AbsoluteZeroDev/SubZeroDev.Project', 'The-Running-Dev/GitHub-ActionTemplates') {
+                $env:GITHUB_REPOSITORY = $repository
+                $env:INPUT_MANAGED = 'true'
+                { & $entry -RequireClassification } | Should -Throw '*missing*'
+                $env:INPUT_MANAGED = 'false'
+                { & $entry -RequireClassification } | Should -Throw '*integer*'
+            }
             $env:GITHUB_REPOSITORY = 'external/repo'
             { & $entry -RequireClassification } | Should -Throw '*integer*'
         }

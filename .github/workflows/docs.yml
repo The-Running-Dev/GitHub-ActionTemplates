@@ -10,9 +10,9 @@ on:
   workflow_call:
     inputs:
       artifact-managed:
-        description: Require central artifact policy. External callers without a policy must explicitly use false.
+        description: Require the central artifact policy. Off by default; set true to fail when the policy variable is missing.
         type: boolean
-        default: true
+        default: false
       upload-builds:
         description: Keep an optional downloadable site when no deployment consumes it. Normally a manual opt-in.
         type: boolean
