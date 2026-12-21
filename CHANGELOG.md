@@ -6,6 +6,33 @@ section for its version.
 
 ## [Unreleased]
 
+## [2.9.0] - 2026-12-21
+
+### Changed
+- `infra-deploy`: waiting to start and deploying now have separate budgets (`start-timeout`, default 1800 s,
+  and `run-timeout`, now 900 s counted from when the run starts). When a budget ends the run is read once
+  more, and the failure says whether the run never started or was still deploying; the new optional
+  `health-url` adds whether the revision is already live. A run that finished is never reported as timed out.
+- `settings.yml` applies the saved plan as soon as it has changes, with no approval job: the caller's
+  trigger, normally a merge to the default branch, is the approval. `approval-environment` is deprecated
+  and ignored.
+- `settings-bootstrap.yml` and the `settings-bootstrap` action no longer create an approval environment,
+  and their token no longer needs Administration write. `approval-environment` and `reviewer-id` are
+  deprecated and ignored.
+
+## [2.8.0] - 2026-12-20
+
+### Added
+- `tofu`: plans an OpenTofu root into a saved plan file with the plan in the job summary and a `changes`
+  output, or applies such a plan exactly as it was made. Installs OpenTofu, writes `backend-config` to a
+  temporary file, reads private module sources with `git-token`, and masks each value of `mask-json`.
+- `settings.yml`: plans an app's OpenTofu settings root, waits on an approval environment, and applies the
+  saved plan. Credentials are the caller's environment secrets; GitHub writes use one-hour Infra dispatch
+  App tokens, each limited to one repository and the permissions it needs.
+- `settings-bootstrap.yml` and the `settings-bootstrap` action: move a running Portainer stack's settings to
+  `settings.yml`, splitting them into a public settings file and one JSON secret, and create the approval
+  environment. Without `write` they only list the split.
+
 ## [2.7.0] - 2026-12-15
 
 ### Added

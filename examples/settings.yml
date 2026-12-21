@@ -1,0 +1,29 @@
+name: Settings
+
+# Plans deploy/ on every push to main that touches it, and on demand, and applies the plan when it has
+# changes. Merging to main is the approval.
+on:
+  push:
+    branches: [main]
+    paths:
+      - deploy/*.tf
+      - deploy/.terraform.lock.hcl
+      - deploy/production.tfvars.json
+      - .github/workflows/settings.yml
+  workflow_dispatch:
+
+permissions: {}
+
+# One run at a time, never cancelled: an apply stopped halfway leaves the state lock behind.
+concurrency:
+  group: settings-production
+  cancel-in-progress: false
+
+jobs:
+  settings:
+    permissions:
+      contents: read
+    # Pin by full commit SHA: this workflow runs with production credentials.
+    uses: The-Running-Dev/GitHub-ActionTemplates/.github/workflows/settings.yml@<full commit SHA> # v2.8.0
+    with:
+      state-key: apps/example-app.tfstate

@@ -1,0 +1,241 @@
+name: Settings
+
+# Plans an app's OpenTofu settings root (Infra's modules/app: the Portainer stack's settings and secrets, the
+# Cloudflare tunnel and DNS, the GitHub `production` environment) and applies that saved plan and nothing
+# else, with no approval step: the caller's trigger is the approval, so a reviewed merge to the default
+# branch is what lets a change through. See docs/settings.md.
+#
+# Credentials are secrets of the caller's `environment` (default `infrastructure`). A job that names an
+# environment reads that environment's secrets, so the caller passes none; they are declared below for
+# actionlint and documentation. Give `environment` a branch policy that admits only the default branch.
+#
+# GitHub writes use one-hour tokens from the Infra dispatch GitHub App, one per owner, each limited to one
+# repository and the permissions it needs, and passed as ephemeral variables, so a saved plan holds no token
+# and the apply job mints fresh ones. No personal token is involved.
+
+on:
+  workflow_call:
+    inputs:
+      state-key:
+        description: Object key of the root's state in the bucket, e.g. `apps/subzerodev-adventures.tfstate`.
+        type: string
+        required: true
+      state-bucket:
+        description: R2 bucket that holds the state.
+        type: string
+        default: subzerodev-tofu-state
+      working-directory:
+        description: Folder of the OpenTofu root, relative to the repository root.
+        type: string
+        default: deploy
+      var-files:
+        description: Variable files for the plan, one per line, relative to `working-directory`. Public in a public repository; never put a secret in one.
+        type: string
+        default: production.tfvars.json
+      tofu-version:
+        description: OpenTofu version to install.
+        type: string
+        default: 1.13.12
+      environment:
+        description: Environment that holds the credentials. Admit only the default branch.
+        type: string
+        default: infrastructure
+      approval-environment:
+        description: Deprecated and ignored; the apply no longer waits on an approval environment. Removed in the next major version.
+        type: string
+        default: ''
+      infra-owner:
+        description: Owner of the Infra repository, which holds the private `modules/app` and the app record.
+        type: string
+        default: AbsoluteZeroDev
+      infra-repository:
+        description: Name of the Infra repository, without the owner.
+        type: string
+        default: SubZeroDev.Infra
+      runs-on:
+        description: Runner label for every job.
+        type: string
+        default: ubuntu-latest
+    secrets:
+      CLOUDFLARE_API_TOKEN:
+        description: Cloudflare API token (tunnel and DNS).
+        required: false
+      R2_ACCOUNT_ID:
+        description: Cloudflare account ID of the state bucket.
+        required: false
+      R2_ACCESS_KEY_ID:
+        description: R2 access key ID for the state bucket.
+        required: false
+      R2_SECRET_ACCESS_KEY:
+        description: R2 secret access key for the state bucket.
+        required: false
+      STATE_PASSPHRASE:
+        description: Passphrase the state and plan are encrypted with (`TF_VAR_state_passphrase`).
+        required: false
+      PORTAINER_API_KEY:
+        description: Portainer API key.
+        required: false
+      CF_ACCESS_CLIENT_ID:
+        description: Cloudflare Access service token ID in front of Portainer.
+        required: false
+      CF_ACCESS_CLIENT_SECRET:
+        description: Cloudflare Access service token secret.
+        required: false
+      DISPATCH_APP_CLIENT_ID:
+        description: Infra dispatch GitHub App client ID. Without it the `INFRA_DISPATCH_APP_CLIENT_ID` variable is used.
+        required: false
+      DISPATCH_APP_PRIVATE_KEY:
+        description: Infra dispatch GitHub App private key (.pem).
+        required: false
+      STACK_SECRETS:
+        description: The stack's own secrets, one JSON object (`TF_VAR_secrets`); each value is masked.
+        required: false
+    outputs:
+      changes:
+        description: "'true' when the plan changed anything."
+        value: ${{ jobs.plan.outputs.changes }}
+
+permissions: {}
+
+jobs:
+  plan:
+    name: Plan
+    runs-on: ${{ inputs.runs-on }}
+    timeout-minutes: 20
+    environment: ${{ inputs.environment }}
+    permissions:
+      contents: read
+    outputs:
+      changes: ${{ steps.plan.outputs.changes }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - id: app-token
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          client-id: ${{ secrets.DISPATCH_APP_CLIENT_ID || vars.INFRA_DISPATCH_APP_CLIENT_ID }}
+          private-key: ${{ secrets.DISPATCH_APP_PRIVATE_KEY }}
+          owner: ${{ github.repository_owner }}
+          repositories: ${{ github.event.repository.name }}
+          permission-administration: write
+          permission-environments: write
+          permission-secrets: write
+          permission-variables: write
+
+      - id: infra-token
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          client-id: ${{ secrets.DISPATCH_APP_CLIENT_ID || vars.INFRA_DISPATCH_APP_CLIENT_ID }}
+          private-key: ${{ secrets.DISPATCH_APP_PRIVATE_KEY }}
+          owner: ${{ inputs.infra-owner }}
+          repositories: ${{ inputs.infra-repository }}
+          permission-contents: read
+          permission-environments: write
+
+      - id: plan
+        uses: $/actions/tofu
+        with:
+          working-directory: ${{ inputs.working-directory }}
+          tofu-version: ${{ inputs.tofu-version }}
+          var-files: ${{ inputs.var-files }}
+          plan-file: settings.tfplan
+          backend-config: |
+            bucket    = "${{ inputs.state-bucket }}"
+            key       = "${{ inputs.state-key }}"
+            endpoints = { s3 = "https://${{ secrets.R2_ACCOUNT_ID }}.r2.cloudflarestorage.com" }
+          git-token: ${{ steps.infra-token.outputs.token }}
+          mask-json: ${{ secrets.STACK_SECRETS }}
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          AWS_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          TF_VAR_state_passphrase: ${{ secrets.STATE_PASSPHRASE }}
+          TF_VAR_portainer_api_key: ${{ secrets.PORTAINER_API_KEY }}
+          TF_VAR_cf_access_client_id: ${{ secrets.CF_ACCESS_CLIENT_ID }}
+          TF_VAR_cf_access_client_secret: ${{ secrets.CF_ACCESS_CLIENT_SECRET }}
+          TF_VAR_dispatch_app_client_id: ${{ secrets.DISPATCH_APP_CLIENT_ID || vars.INFRA_DISPATCH_APP_CLIENT_ID }}
+          TF_VAR_dispatch_app_private_key: ${{ secrets.DISPATCH_APP_PRIVATE_KEY }}
+          TF_VAR_secrets: ${{ secrets.STACK_SECRETS }}
+          TF_VAR_github_token: ${{ steps.app-token.outputs.token }}
+          TF_VAR_infra_github_token: ${{ steps.infra-token.outputs.token }}
+
+      # A root with an `encryption` block writes an encrypted plan, unreadable without the passphrase.
+      - if: steps.plan.outputs.changes == 'true'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: settings-plan
+          path: ${{ steps.plan.outputs.plan-file }}
+          retention-days: 1
+          if-no-files-found: error
+
+  apply:
+    name: Apply
+    needs: plan
+    if: needs.plan.outputs.changes == 'true'
+    runs-on: ${{ inputs.runs-on }}
+    timeout-minutes: 40
+    environment: ${{ inputs.environment }}
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # Fresh tokens: each job mints its own, and the plan job's are revoked when it ends.
+      - id: app-token
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          client-id: ${{ secrets.DISPATCH_APP_CLIENT_ID || vars.INFRA_DISPATCH_APP_CLIENT_ID }}
+          private-key: ${{ secrets.DISPATCH_APP_PRIVATE_KEY }}
+          owner: ${{ github.repository_owner }}
+          repositories: ${{ github.event.repository.name }}
+          permission-administration: write
+          permission-environments: write
+          permission-secrets: write
+          permission-variables: write
+
+      - id: infra-token
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          client-id: ${{ secrets.DISPATCH_APP_CLIENT_ID || vars.INFRA_DISPATCH_APP_CLIENT_ID }}
+          private-key: ${{ secrets.DISPATCH_APP_PRIVATE_KEY }}
+          owner: ${{ inputs.infra-owner }}
+          repositories: ${{ inputs.infra-repository }}
+          permission-contents: read
+          permission-environments: write
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: settings-plan
+          path: ${{ inputs.working-directory }}
+
+      # Applies exactly the saved plan. A plan the state has moved past is refused; run again.
+      - uses: $/actions/tofu
+        with:
+          command: apply
+          working-directory: ${{ inputs.working-directory }}
+          tofu-version: ${{ inputs.tofu-version }}
+          plan-file: settings.tfplan
+          backend-config: |
+            bucket    = "${{ inputs.state-bucket }}"
+            key       = "${{ inputs.state-key }}"
+            endpoints = { s3 = "https://${{ secrets.R2_ACCOUNT_ID }}.r2.cloudflarestorage.com" }
+          git-token: ${{ steps.infra-token.outputs.token }}
+          mask-json: ${{ secrets.STACK_SECRETS }}
+        # The saved plan holds every variable but the two ephemeral GitHub tokens, which are fresh here.
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          AWS_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          TF_VAR_state_passphrase: ${{ secrets.STATE_PASSPHRASE }}
+          TF_VAR_portainer_api_key: ${{ secrets.PORTAINER_API_KEY }}
+          TF_VAR_cf_access_client_id: ${{ secrets.CF_ACCESS_CLIENT_ID }}
+          TF_VAR_cf_access_client_secret: ${{ secrets.CF_ACCESS_CLIENT_SECRET }}
+          TF_VAR_dispatch_app_client_id: ${{ secrets.DISPATCH_APP_CLIENT_ID || vars.INFRA_DISPATCH_APP_CLIENT_ID }}
+          TF_VAR_dispatch_app_private_key: ${{ secrets.DISPATCH_APP_PRIVATE_KEY }}
+          TF_VAR_secrets: ${{ secrets.STACK_SECRETS }}
+          TF_VAR_github_token: ${{ steps.app-token.outputs.token }}
+          TF_VAR_infra_github_token: ${{ steps.infra-token.outputs.token }}

@@ -25,7 +25,9 @@ function Get-Number([string] $Name, [string] $Default, [int] $Minimum) {
 }
 $requestTimeout = Get-Number 'timeout' '30' 1
 $findTimeout = Get-Number 'find-timeout' '120' 1
-$runTimeout = Get-Number 'run-timeout' '1800' 1
+$startTimeout = Get-Number 'start-timeout' '1800' 1
+$runTimeout = Get-Number 'run-timeout' '900' 1
+$healthUrl = Get-ActionInput 'health-url'
 $interval = Get-Number 'poll-interval' '5' 1
 
 if (-not $token) { throw 'The token is not set: pass the Infra dispatch token from a secret.' }
@@ -49,6 +51,7 @@ elseif ($digest -cnotmatch '^sha256:[a-f0-9]{64}$') { throw 'The digest must be 
 if ($revision -notmatch '^[0-9a-f]{40}([0-9a-f]{24})?$') { throw "The revision '$revision' must be a full commit SHA." }
 if ($repository -notmatch '^[A-Za-z0-9._-]+/[A-Za-z0-9._-]+$') { throw "The infra-repository '$repository' must be owner/name." }
 if ($workflow -notmatch '^[A-Za-z0-9._-]+\.ya?ml$') { throw "The workflow '$workflow' must be a workflow file name." }
+if ($healthUrl -and $healthUrl -notmatch '^https://[^/\s]+\S*$' -and $healthUrl -notmatch '^http://(127\.0\.0\.1|localhost)(:\d+)?(/\S*)?$') { throw "The health-url '$healthUrl' must be an https URL." }
 if ($ref -notmatch '^[A-Za-z0-9._/-]+$') { throw "The ref '$ref' is not a branch name." }
 # The token travels in a header: plain HTTP is accepted only for a loopback test server.
 if ($apiUrl -notmatch '^https://[^/\s]+$' -and $apiUrl -notmatch '^http://(127\.0\.0\.1|localhost)(:\d+)?$') { throw "The api-url '$apiUrl' must be https://host with no path." }
@@ -129,20 +132,75 @@ $runUrl = "https://github.com/$repository/actions/runs/$runId"
 Set-ActionOutput 'run-url' $runUrl
 Write-Host "Infra run: $runUrl"
 
-# A run id the dispatch has just returned can answer 404 for a moment before GitHub serves the run,
-# so a 404 is waited out for up to find-timeout and is fatal only after that.
-$watch.Restart()
+# What the app's health endpoint reports as its revision, or $null when it cannot be read. It only
+# informs the message when the run did not finish; it never turns a failed run green.
+function Get-HealthRevision {
+    if (-not $healthUrl) { return $null }
+    try {
+        $answer = Invoke-WebRequest -Uri $healthUrl -SkipHttpErrorCheck -TimeoutSec $requestTimeout -ErrorAction Stop
+        if ([int] $answer.StatusCode -ne 200) { return $null }
+        $reported = ("$($answer.Content)" | ConvertFrom-Json -ErrorAction Stop).revision
+        if ($reported) { return "$reported".ToLowerInvariant() }
+    }
+    catch { Write-Verbose "The health endpoint could not be read: $_" }
+    return $null
+}
+
+# A run that has been dispatched but has no job running yet: waiting for a runner (queued), for
+# the environment (waiting) or for the concurrency group (pending). None of that is the deploy.
+$notStarted = 'queued', 'waiting', 'pending', 'requested'
+
+# Waits for the run in two phases with their own budgets: to start (start-timeout), then to
+# finish (run-timeout, counted from the moment it started). A 404 on a run id the dispatch has
+# just returned is waited out for up to find-timeout and is fatal only after that.
+$notFound = [System.Diagnostics.Stopwatch]::StartNew()
+$phaseWatch = [System.Diagnostics.Stopwatch]::new()
+$phase = 'start'
+$phaseWatch.Start()
+$lastNote = -60
+$run = $null
+$failure = $null
 while ($true) {
     $read = Invoke-GitHub GET "/repos/$repository/actions/runs/$runId" '' 'reading the deploy run' -Tolerate 404
     if ($read.Code -eq 404) {
-        if ($watch.Elapsed.TotalSeconds -ge $findTimeout) { throw "GitHub answered HTTP 404 for $findTimeout s while reading the deploy run $runUrl. The run was not found, or the token cannot see it." }
+        if ($notFound.Elapsed.TotalSeconds -ge $findTimeout) { throw "GitHub answered HTTP 404 for $findTimeout s while reading the deploy run $runUrl. The run was not found, or the token cannot see it." }
         Start-Sleep -Seconds $interval
         continue
     }
+    $notFound.Restart()
     $run = $read.Text | ConvertFrom-Json
     if ($run.status -eq 'completed') { break }
-    if ($watch.Elapsed.TotalSeconds -ge $runTimeout) { throw "The Infra run did not finish within $runTimeout s; it may still be deploying, so check $runUrl before running again." }
+
+    if ($phase -eq 'start' -and $run.status -notin $notStarted) {
+        Write-Host "The Infra run started after $([int] $phaseWatch.Elapsed.TotalSeconds) s in the queue."
+        $phase = 'run'
+        $phaseWatch.Restart()
+        $lastNote = -60
+    }
+    $spent = [int] $phaseWatch.Elapsed.TotalSeconds
+    if ($spent -ge $lastNote + 60) {
+        Write-Host ($phase -eq 'start' ? "Waiting to start for $spent s (run status '$($run.status)')." : "Deploying for $spent s (run status '$($run.status)').")
+        $lastNote = $spent
+    }
+    $budget = $phase -eq 'start' ? $startTimeout : $runTimeout
+    if ($spent -ge $budget) { $failure = $phase; break }
     Start-Sleep -Seconds $interval
+}
+
+if ($failure) {
+    # The wait is over, but the run may have finished while the last answer was in flight, and the
+    # deploy may be live: look once more before saying anything, and say what each source reports.
+    $read = Invoke-GitHub GET "/repos/$repository/actions/runs/$runId" '' 'reading the deploy run after the timeout' -Tolerate 404
+    if ($read.Code -eq 200) { $run = $read.Text | ConvertFrom-Json }
+    if ($run.status -ne 'completed') {
+        $observed = Get-HealthRevision
+        $live = if (-not $healthUrl) { '' } elseif ($observed -ceq $revision) { " $healthUrl reports revision $($revision.Substring(0, 12)), so the deploy may already be live." } elseif ($observed) { " $healthUrl still reports $($observed.Substring(0, [math]::Min(12, $observed.Length)))." } else { " $healthUrl could not be read." }
+        $where = if ($failure -eq 'start') { "The Infra run had not started after $startTimeout s waiting (status '$($run.status)'): it is queued for a runner, an environment approval or the app's concurrency group, and nothing was deployed by it yet." }
+        else { "The Infra run started but did not finish within $runTimeout s of deploying (status '$($run.status)')." }
+        $client.Dispose()
+        throw "$where$live It may still finish, so check $runUrl before running again."
+    }
+    Write-Host "The Infra run finished just after the $failure wait ended."
 }
 $client.Dispose()
 if ($run.conclusion -ne 'success') { throw "The Infra deploy run ended '$($run.conclusion)': $runUrl" }

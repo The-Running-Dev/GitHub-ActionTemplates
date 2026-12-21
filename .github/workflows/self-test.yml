@@ -97,6 +97,46 @@ jobs:
           IS_TAG: ${{ github.ref_type == 'tag' }}
         run: ./scripts/Test-ActionOutputs.ps1
 
+  tofu:
+    name: OpenTofu (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: tofu (plan)
+        id: plan
+        uses: $/actions/tofu
+        with:
+          working-directory: tests/fixtures/tofu
+          var-files: self-test.tfvars.json
+          plan-file: self-test.tfplan
+          mask-json: '{"SELF_TEST":"self-test-mask-sentinel"}'
+
+      - name: tofu (apply)
+        id: apply
+        uses: $/actions/tofu
+        with:
+          command: apply
+          working-directory: tests/fixtures/tofu
+          plan-file: self-test.tfplan
+
+      - name: Check outputs
+        shell: pwsh
+        env:
+          PLAN_CHANGES: ${{ steps.plan.outputs.changes }}
+          PLAN_FILE: ${{ steps.plan.outputs.plan-file }}
+          APPLY_PLAN_FILE: ${{ steps.apply.outputs.plan-file }}
+          FIXTURE: tests/fixtures/tofu
+        run: ./scripts/Test-TofuOutputs.ps1
+
   docs-template:
     name: Docs (template)
     permissions:

@@ -1,0 +1,70 @@
+name: OpenTofu plan or apply
+description: Plan an OpenTofu root into a saved plan file with the plan in the job summary, or apply such a plan exactly as it was made.
+author: The-Running-Dev
+
+inputs:
+  command:
+    description: '`plan` writes `plan-file` and sets `changes`; `apply` applies `plan-file` and nothing else.'
+    required: false
+    default: plan
+  working-directory:
+    description: Folder of the OpenTofu root.
+    required: false
+    default: .
+  tofu-version:
+    description: OpenTofu version to install.
+    required: false
+    default: 1.13.12
+  var-files:
+    description: Variable files to pass to `plan`, one per line, relative to `working-directory`. Later files win per variable.
+    required: false
+    default: ''
+  backend-config:
+    description: Backend settings as HCL text (for example `bucket = "..."`), written to a temporary file and passed to `init`. Empty for a root whose backend block is complete.
+    required: false
+    default: ''
+  plan-file:
+    description: Saved plan file, relative to `working-directory`. Upload it after `plan` and download it before `apply`.
+    required: false
+    default: tofu.tfplan
+  git-token:
+    description: Token that git uses for https://github.com/ while `init` fetches module sources, for a module in a private repository. Masked; never printed or written to disk.
+    required: false
+    default: ''
+  mask-json:
+    description: A JSON object whose string values are masked in the log before OpenTofu runs, for a secret that holds several values (GitHub masks a secret only as one whole string).
+    required: false
+    default: ''
+  summary:
+    description: "'true' writes the plan to the job summary. The summary of a public repository is public; sensitive values print as (sensitive value)."
+    required: false
+    default: 'true'
+
+outputs:
+  changes:
+    description: "'true' when the plan changes anything, else 'false'. Set by `plan`."
+    value: ${{ steps.tofu.outputs.changes }}
+  plan-file:
+    description: Full path of the saved plan file.
+    value: ${{ steps.tofu.outputs.plan-file }}
+
+runs:
+  using: composite
+  steps:
+    - uses: opentofu/setup-opentofu@a1320f892987e89d278cc92dc5adc984fb93aca4 # v2.0.2
+      with:
+        tofu_version: ${{ inputs.tofu-version }}
+        tofu_wrapper: false
+
+    - id: tofu
+      shell: pwsh
+      env:
+        INPUT_COMMAND: ${{ inputs.command }}
+        INPUT_WORKING_DIRECTORY: ${{ inputs.working-directory }}
+        INPUT_VAR_FILES: ${{ inputs.var-files }}
+        INPUT_BACKEND_CONFIG: ${{ inputs.backend-config }}
+        INPUT_PLAN_FILE: ${{ inputs.plan-file }}
+        INPUT_GIT_TOKEN: ${{ inputs.git-token }}
+        INPUT_MASK_JSON: ${{ inputs.mask-json }}
+        INPUT_SUMMARY: ${{ inputs.summary }}
+      run: '& (Join-Path $env:GITHUB_ACTION_PATH tofu.ps1)'

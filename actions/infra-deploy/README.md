@@ -66,7 +66,14 @@ The Infra repository's `modules/app` (v2.8.0 or later) writes `INFRA_DISPATCH_AP
 
   The Infra workflow must accept the `images` input; one that does not answers HTTP 422.
 - The token is masked before anything runs. GitHub errors report the status and a hint only.
-- A run that is still going when `run-timeout` ends fails the step but may still finish: check the
+- The wait has two budgets. `start-timeout` covers the time the Infra run spends queued, waiting for a
+  runner, an environment approval or the app's concurrency group; `run-timeout` covers the deploy
+  itself and starts counting only when the run starts. The log notes every minute which phase it is in
+  and the run's status.
+- When either budget ends, the run is read once more first: a run that has just finished decides the
+  result as usual. A run still unfinished fails the step with a message that says whether it never
+  started or was still deploying, and, if `health-url` is set, whether that endpoint already reports
+  `revision`. The health answer is information only; it never turns a failed run green. Check the
   linked run before dispatching again.
 
 ## Inputs
@@ -84,7 +91,9 @@ The Infra repository's `modules/app` (v2.8.0 or later) writes `INFRA_DISPATCH_AP
 | `api-url` | `https://api.github.com` | GitHub API base URL (HTTPS, or loopback for tests). |
 | `timeout` | `30` | Seconds each API request may take. |
 | `find-timeout` | `120` | Seconds to wait for the run to appear, and to be readable once its id is known. |
-| `run-timeout` | `1800` | Seconds to wait for the run to finish. |
+| `start-timeout` | `1800` | Seconds to wait for the run to start (queue time). |
+| `run-timeout` | `900` | Seconds to wait for the run to finish once started. |
+| `health-url` | | Health endpoint reporting a JSON `revision`; read only after a timeout, for the message. |
 | `poll-interval` | `5` | Seconds between checks. |
 
 ## Outputs
