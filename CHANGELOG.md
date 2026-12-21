@@ -6,6 +6,8 @@ section for its version.
 
 ## [Unreleased]
 
+## [2.9.0] - 2026-12-21
+
 ### Changed
 - `infra-deploy`: waiting to start and deploying now have separate budgets (`start-timeout`, default 1800 s,
   and `run-timeout`, now 900 s counted from when the run starts). When a budget ends the run is read once
