@@ -219,6 +219,7 @@ Describe 'infra-deploy' {
 
     It 'does not count queue time against the deploy budget' {
         $Fake.State.QueuedReads = 3
+        $Fake.State.PollsBeforeDone = 2
 
         $result = Invoke-InfraDeploy $Fake @{ INPUT_RUN_TIMEOUT = '2'; INPUT_START_TIMEOUT = '10' }
 
