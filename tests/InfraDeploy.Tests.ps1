@@ -16,7 +16,7 @@ BeforeAll {
                 Calls = [System.Collections.Concurrent.ConcurrentQueue[object]]::new()
                 DispatchStatus = 204; DispatchBody = ''; Correlation = ''; App = ''
                 Appear = $true; Conclusion = 'success'; PollsBeforeDone = 1; Polls = 0
-                RunMissingReads = 0; Reads = 0
+                RunMissingReads = 0; Reads = 0; QueuedReads = 0; HealthRevision = ''
             })
         $listener = [System.Net.Sockets.TcpListener]::new([System.Net.IPAddress]::Loopback, 0)
         $listener.Start()
@@ -59,12 +59,14 @@ BeforeAll {
                         '^GET /repos/owner/infra/actions/runs/4242$' {
                             $state.Reads++
                             if ($state.Reads -le $state.RunMissingReads) { 404, '{"message":"Not Found"}'; break }
+                            if ($state.Reads -le $state.QueuedReads) { 200, '{"id":4242,"status":"queued","conclusion":null}'; break }
                             $state.Polls++
                             $done = $state.Polls -ge $state.PollsBeforeDone
                             $status = if ($done) { 'completed' } else { 'in_progress' }
                             $conclusion = if ($done) { $state.Conclusion } else { $null }
                             200, (ConvertTo-Json @{ id = 4242; status = $status; conclusion = $conclusion } -Compress)
                         }
+                        '^GET /__health\.json$' { 200, (ConvertTo-Json @{ revision = $state.HealthRevision } -Compress) }
                         default { 404, '{}' }
                     }
                     $payload = [System.Text.Encoding]::UTF8.GetBytes($text)
@@ -206,13 +208,56 @@ Describe 'infra-deploy' {
         Get-Flat $result.Log | Should -Match 'appeared within 2 s'
     }
 
-    It 'fails when the run does not finish in time' {
+    It 'fails when the run starts but does not finish in time' {
         $Fake.State.PollsBeforeDone = 1000
 
         $result = Invoke-InfraDeploy $Fake @{ INPUT_RUN_TIMEOUT = '2' }
 
         $result.ExitCode | Should -Not -Be 0
-        Get-Flat $result.Log | Should -Match 'did not finish within 2 s'
+        Get-Flat $result.Log | Should -Match 'started but did not finish within 2 s'
+    }
+
+    It 'does not count queue time against the deploy budget' {
+        $Fake.State.QueuedReads = 3
+        $Fake.State.PollsBeforeDone = 2
+
+        $result = Invoke-InfraDeploy $Fake @{ INPUT_RUN_TIMEOUT = '2'; INPUT_START_TIMEOUT = '10' }
+
+        $result.ExitCode | Should -Be 0 -Because $result.Log
+        $result.Log | Should -Match 'started after'
+    }
+
+    It 'says the run never started when it stays queued' {
+        $Fake.State.QueuedReads = 1000
+
+        $result = Invoke-InfraDeploy $Fake @{ INPUT_START_TIMEOUT = '2' }
+
+        $result.ExitCode | Should -Not -Be 0
+        Get-Flat $result.Log | Should -Match 'had not started after 2 s'
+        Get-Flat $result.Log | Should -Match "status 'queued'"
+    }
+
+    It 'says whether the health endpoint already reports the revision' -ForEach @(
+        @{ Reported = 'a' * 40; Message = 'so the deploy may already be live' }
+        @{ Reported = 'c' * 40; Message = 'still reports cccccccccccc' }
+    ) {
+        $Fake.State.QueuedReads = 1000
+        $Fake.State.HealthRevision = $Reported
+
+        $result = Invoke-InfraDeploy $Fake @{ INPUT_START_TIMEOUT = '2'; INPUT_HEALTH_URL = "$($Fake.Url)/__health.json" }
+
+        $result.ExitCode | Should -Not -Be 0
+        Get-Flat $result.Log | Should -Match ([regex]::Escape($Message))
+    }
+
+    It 'never turns a failed run green because the health endpoint matches' {
+        $Fake.State.Conclusion = 'failure'
+        $Fake.State.HealthRevision = $Sha
+
+        $result = Invoke-InfraDeploy $Fake @{ INPUT_HEALTH_URL = "$($Fake.Url)/__health.json" }
+
+        $result.ExitCode | Should -Not -Be 0
+        Get-Flat $result.Log | Should -Match "ended 'failure'"
     }
 
     It 'reports the status and a hint when GitHub refuses the dispatch, without the token' {
@@ -250,6 +295,7 @@ Describe 'infra-deploy' {
         @{ Name = 'a bad repository'; Overrides = @{ INPUT_INFRA_REPOSITORY = 'owner' }; Message = 'must be owner/name' }
         @{ Name = 'a workflow path'; Overrides = @{ INPUT_WORKFLOW = '../deploy.yml' }; Message = 'must be a workflow file name' }
         @{ Name = 'plain HTTP to a remote API'; Overrides = @{ INPUT_API_URL = 'http://api.example.test' }; Message = 'must be https://host' }
+        @{ Name = 'a health url that is not https'; Overrides = @{ INPUT_HEALTH_URL = 'http://app.example.test/__health.json' }; Message = 'must be an https URL' }
         @{ Name = 'a zero poll interval'; Overrides = @{ INPUT_POLL_INTERVAL = '0' }; Message = "The poll-interval '0'" }
     ) {
         $result = Invoke-InfraDeploy $Fake $Overrides
