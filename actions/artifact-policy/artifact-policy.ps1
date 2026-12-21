@@ -14,8 +14,6 @@ if ($classification) {
     $managed = Get-ActionInput 'managed' 'false'
     $requested = Get-ActionInput 'requested' 'false'
     if ($managed -cnotin @('true', 'false') -or $requested -cnotin @('true', 'false')) { throw 'managed and requested must be true or false.' }
-    $managedRepository = $env:GITHUB_REPOSITORY -match '^(The-Running-Dev|AbsoluteZeroDev)/SubZeroDev\.' -or
-        $env:GITHUB_REPOSITORY -eq 'The-Running-Dev/GitHub-ActionTemplates'
     $policy = $null
     if ($raw) {
         $arguments = @{ PolicyJson = $raw; Repository = $env:GITHUB_REPOSITORY; RepositoryId = $env:GITHUB_REPOSITORY_ID }

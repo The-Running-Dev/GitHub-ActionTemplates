@@ -149,7 +149,7 @@ jobs:
       source: tests/fixtures/docusaurus
       deploy: false
       artifact-name: docs-template
-      upload-builds: true
+      upload-builds: ${{ github.event_name == 'workflow_dispatch' }}
 
   docs-node:
     name: Docs (node)
@@ -164,7 +164,7 @@ jobs:
       builder: node
       deploy: false
       artifact-name: docs-node
-      upload-builds: true
+      upload-builds: ${{ github.event_name == 'workflow_dispatch' }}
 
   pages:
     name: Pages
@@ -181,7 +181,7 @@ jobs:
       spa: true
       deploy: false
       artifact-name: pages-app
-      upload-builds: true
+      upload-builds: ${{ github.event_name == 'workflow_dispatch' }}
 
   # Checks the docs.yml and pages.yml sites; the name predates pages.yml.
   docs-check:
@@ -248,7 +248,7 @@ jobs:
         tests/fixtures/electron-app/out/*.dmg
         tests/fixtures/electron-app/out/latest*.yml
       artifact-name: ci-electron
-      upload-builds: true
+      upload-builds: ${{ github.event_name == 'workflow_dispatch' }}
 
   # The release job of electron-package.yml runs only on a tag; this runs its file check against the
   # packages the three runners built. The check fails on a wrong count or version.
@@ -313,7 +313,7 @@ jobs:
       publish: false
       github-release: false
       artifact-name: ci-npm-package
-      upload-builds: true
+      upload-builds: ${{ github.event_name == 'workflow_dispatch' }}
 
   # Builds, tests and packs the fixture solution; publish is off. The fixture's version cannot
   # match a tag of this repository, so tag builds only test.
@@ -334,7 +334,7 @@ jobs:
       minimum-coverage: '60'
       artifact-name: ci-dotnet
       diagnostic-policy: always
-      upload-builds: true
+      upload-builds: ${{ github.event_name == 'workflow_dispatch' }}
       post-build: scripts/Write-DotnetDiagnosticFixture.ps1
       diagnostic-artifact-paths: selftest-output/dotnet-diagnostics/
       diagnostic-artifact-name: ci-diagnostics
