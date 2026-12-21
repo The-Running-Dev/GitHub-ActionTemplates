@@ -45,10 +45,18 @@ inputs:
     description: Seconds to wait for the dispatched run to appear.
     required: false
     default: '120'
-  run-timeout:
-    description: Seconds to wait for the Infra run to finish.
+  start-timeout:
+    description: Seconds to wait for the Infra run to start (queued for a runner, an environment approval or the concurrency group). Time spent here is not counted against `run-timeout`.
     required: false
     default: '1800'
+  run-timeout:
+    description: Seconds to wait for the Infra run to finish once it has started.
+    required: false
+    default: '900'
+  health-url:
+    description: Optional URL of the app's health endpoint that reports a JSON `revision`. Used only when the run has not finished in time, to say in the failure whether the revision is already live; it never turns a failed run into a success.
+    required: false
+    default: ''
   poll-interval:
     description: Seconds between checks.
     required: false
@@ -79,6 +87,8 @@ runs:
         INPUT_API_URL: ${{ inputs.api-url }}
         INPUT_TIMEOUT: ${{ inputs.timeout }}
         INPUT_FIND_TIMEOUT: ${{ inputs.find-timeout }}
+        INPUT_START_TIMEOUT: ${{ inputs.start-timeout }}
         INPUT_RUN_TIMEOUT: ${{ inputs.run-timeout }}
+        INPUT_HEALTH_URL: ${{ inputs.health-url }}
         INPUT_POLL_INTERVAL: ${{ inputs.poll-interval }}
       run: '& (Join-Path $env:GITHUB_ACTION_PATH infra-deploy.ps1)'

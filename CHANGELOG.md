@@ -7,6 +7,10 @@ section for its version.
 ## [Unreleased]
 
 ### Changed
+- `infra-deploy`: waiting to start and deploying now have separate budgets (`start-timeout`, default 1800 s,
+  and `run-timeout`, now 900 s counted from when the run starts). When a budget ends the run is read once
+  more, and the failure says whether the run never started or was still deploying; the new optional
+  `health-url` adds whether the revision is already live. A run that finished is never reported as timed out.
 - `settings.yml` applies the saved plan as soon as it has changes, with no approval job: the caller's
   trigger, normally a merge to the default branch, is the approval. `approval-environment` is deprecated
   and ignored.
