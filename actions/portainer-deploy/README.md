@@ -1,6 +1,6 @@
 # portainer-deploy
 
-Pins one variable of a Portainer Git stack to an image digest, redeploys the stack with a pull,
+Pins one variable of a Portainer stack (from a Git repository or a compose file) to an image digest, redeploys the stack with a pull,
 then waits until the site's health endpoint reports the deployed commit. Deploying by digest
 means a rollback is pinning an older digest, and the revision check shows the new container is
 the one serving. [`container.yml`](../../docs/container.md) runs it in its deploy job when the
@@ -23,7 +23,8 @@ the one serving. [`container.yml`](../../docs/container.md) runs it in its deplo
 
 - The stack's environment is read and written back unchanged except `image-variable`, which
   becomes `image@digest` (added when missing). The stack's Git reference, prune setting and Git
-  credentials are kept; the stored Git password is never read or sent.
+  credentials are kept; the stored Git password is never read or sent. A stack created from a
+  compose file is sent back with that same file, so no repository access is needed.
 - Only a `sha256:` digest is deployed. Tags are refused.
 - The API key and Access token are masked before anything runs. Portainer errors report the
   status code only, because Portainer answers can echo the stack environment. Redirects are not
