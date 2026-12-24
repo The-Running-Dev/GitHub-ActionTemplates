@@ -1,5 +1,5 @@
 name: Portainer deploy
-description: Pin a Portainer Git stack's image variable to a digest, redeploy it with a pull, then wait until the site reports the deployed revision.
+description: Pin a Portainer stack's image variable to a digest, redeploy it with a pull, then wait until the site reports the deployed revision.
 author: The-Running-Dev
 
 inputs:

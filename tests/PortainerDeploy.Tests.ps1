@@ -25,7 +25,7 @@ BeforeAll {
         $state = [hashtable]::Synchronized(@{
                 Calls = [System.Collections.Concurrent.ConcurrentQueue[object]]::new()
                 Stack = (ConvertTo-Json @{ Env = $StartEnv; GitConfig = @{ ReferenceName = 'refs/heads/release'; Authentication = @{ Username = 'reader'; Password = '' } }; Option = @{ Prune = $true } } -Depth 5)
-                ReadStatus = 200; PutStatus = 200; Revision = $Sha; Redeployed = $false
+                File = '{}'; ReadStatus = 200; PutStatus = 200; Revision = $Sha; Redeployed = $false
                 HealthStatus = 200; HealthBody = $null
             })
         $listener = [System.Net.Sockets.TcpListener]::new([System.Net.IPAddress]::Loopback, 0)
@@ -59,6 +59,11 @@ BeforeAll {
                         '^GET /api/stacks/7$' { if ($state.ReadStatus -eq 200) { 200, $state.Stack } else { $state.ReadStatus, '{"message":"secret-pw-sentinel"}' } }
                         '^PUT /api/stacks/7/git/redeploy\?endpointId=3$' {
                             if ($state.PutDelay) { Start-Sleep -Seconds $state.PutDelay }
+                            if ($state.PutStatus -eq 200) { $state.Redeployed = $true }
+                            $state.PutStatus, '{}'
+                        }
+                        '^GET /api/stacks/7/file$' { 200, $state.File }
+                        '^PUT /api/stacks/7\?endpointId=3$' {
                             if ($state.PutStatus -eq 200) { $state.Redeployed = $true }
                             $state.PutStatus, '{}'
                         }
@@ -299,13 +304,32 @@ Describe 'portainer-deploy' {
         Get-Unmasked $result.Log | Should -Not -Match 'sentinel'
     }
 
-    It 'fails on a stack that is not a Git stack' {
+    It 'redeploys a compose-file stack with its stored file and the new image' {
+        $Fake.State.Stack = '{"Env":[{"name":"APP_IMAGE","value":"old"}],"Option":{"Prune":true}}'
+        $compose = "services:`n  app:`n    image: `${APP_IMAGE}`n"
+        $Fake.State.File = ConvertTo-Json @{ StackFileContent = $compose }
+
+        $result = Invoke-Deploy $Fake
+
+        $result.ExitCode | Should -Be 0 -Because $result.Log
+        $put = @($Fake.State.Calls.ToArray() | Where-Object Method -EQ 'PUT')
+        $put.Count | Should -Be 1
+        $put[0].Path | Should -BeExactly '/api/stacks/7?endpointId=3'
+        $body = $put[0].Body | ConvertFrom-Json -AsHashtable
+        $body.stackFileContent | Should -BeExactly $compose
+        $body.env[0].value | Should -BeExactly "$Image@$Digest"
+        $body.pullImage | Should -BeTrue
+        $body.prune | Should -BeTrue
+        $body.Keys | Should -Not -Contain 'repositoryAuthentication'
+    }
+
+    It 'fails on a stack with neither a repository nor a stored compose file' {
         $Fake.State.Stack = '{"Env":[]}'
 
         $result = Invoke-Deploy $Fake
 
         $result.ExitCode | Should -Not -Be 0
-        Get-Flat $result.Log | Should -Match 'Stack 7 is not a Git stack'
+        Get-Flat $result.Log | Should -Match 'neither a Git repository nor a stored compose file'
         @($Fake.State.Calls.ToArray() | Where-Object Method -EQ 'PUT').Count | Should -Be 0
     }
 

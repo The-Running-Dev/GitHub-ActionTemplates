@@ -39,7 +39,7 @@ function Get-Number([string] $Name, [string] $Default, [int] $Minimum) {
     return [int] $text
 }
 $requestTimeout = Get-Number 'timeout' '30' 1
-# The redeploy answers only after the git pull, the image pull and compose up.
+# The redeploy answers only after the git pull (for a Git stack), the image pull and compose up.
 $redeployTimeout = Get-Number 'redeploy-timeout' '600' 1
 $healthTimeout = Get-Number 'health-timeout' '300' 1
 $healthInterval = Get-Number 'health-interval' '10' 1
@@ -142,24 +142,39 @@ if ($stackEnv) {
 foreach ($name in $assignments.Keys) { if (-not $seen.Contains($name)) { $variables.Add([ordered]@{ name = $name; value = $assignments[$name] }) } }
 
 $git = Get-Property $root 'GitConfig'
-if (-not $git) { throw "Stack $stackId is not a Git stack, so it cannot be redeployed from the repository." }
-$referenceName = (Get-Property $git 'ReferenceName')?.GetString()
-$authentication = Get-Property $git 'Authentication'
 $prune = Get-Property (Get-Property $root 'Option') 'Prune'
 
 $payload = [ordered]@{
-    env                      = $variables
-    prune                    = [bool] ($prune -and $prune.GetBoolean())
-    pullImage                = $true
-    repositoryReferenceName  = if ($referenceName) { $referenceName } else { 'refs/heads/main' }
-    repositoryAuthentication = [bool] $authentication
+    env       = $variables
+    prune     = [bool] ($prune -and $prune.GetBoolean())
+    pullImage = $true
 }
-# Portainer keeps the stored password when none is sent; the username and credential ID say which.
-if ($authentication) {
-    $username = Get-Property $authentication 'Username'
-    $credentialId = Get-Property $authentication 'GitCredentialID'
-    if ($username) { $payload['repositoryUsername'] = $username.GetString() }
-    if ($credentialId -and $credentialId.GetInt32() -gt 0) { $payload['repositoryGitCredentialID'] = $credentialId.GetInt32() }
+if ($git) {
+    $referenceName = (Get-Property $git 'ReferenceName')?.GetString()
+    $authentication = Get-Property $git 'Authentication'
+    $payload['repositoryReferenceName'] = if ($referenceName) { $referenceName } else { 'refs/heads/main' }
+    $payload['repositoryAuthentication'] = [bool] $authentication
+    # Portainer keeps the stored password when none is sent; the username and credential ID say which.
+    if ($authentication) {
+        $username = Get-Property $authentication 'Username'
+        $credentialId = Get-Property $authentication 'GitCredentialID'
+        if ($username) { $payload['repositoryUsername'] = $username.GetString() }
+        if ($credentialId -and $credentialId.GetInt32() -gt 0) { $payload['repositoryGitCredentialID'] = $credentialId.GetInt32() }
+    }
+    $redeployPath = "/api/stacks/$stackId/git/redeploy?endpointId=$endpointId"
+}
+else {
+    # A stack created from a compose file rather than a repository: send the stored file back unchanged.
+    $fileText = Invoke-Portainer GET "/api/stacks/$stackId/file" '' "reading the compose file of stack $stackId"
+    try {
+        $fileDocument = [System.Text.Json.JsonDocument]::Parse($fileText)
+        $content = (Get-Property $fileDocument.RootElement 'StackFileContent')?.GetString()
+        $fileDocument.Dispose()
+    }
+    catch { throw "Portainer answered the compose file of stack $stackId with something other than JSON." }
+    if (-not $content) { throw "Stack $stackId has neither a Git repository nor a stored compose file, so it cannot be redeployed." }
+    $payload['stackFileContent'] = $content
+    $redeployPath = "/api/stacks/${stackId}?endpointId=$endpointId"
 }
 $document.Dispose()
 
@@ -167,7 +182,7 @@ $body = ConvertTo-Json $payload -Depth 5 -Compress
 $reference = ($assignments.Values) -join ', '
 foreach ($name in $assignments.Keys) { Write-Host "Setting $name to $($assignments[$name])." }
 Write-Host "Redeploying stack $stackId with a pull."
-Invoke-Portainer PUT "/api/stacks/$stackId/git/redeploy?endpointId=$endpointId" $body "redeploying stack $stackId" $redeployTimeout | Out-Null
+Invoke-Portainer PUT $redeployPath $body "redeploying stack $stackId" $redeployTimeout | Out-Null
 $client.Dispose()
 Write-Host "Portainer redeployed stack $stackId."
 Set-ActionOutput 'image' $reference

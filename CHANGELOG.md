@@ -6,6 +6,10 @@ section for its version.
 
 ## [Unreleased]
 
+### Added
+- `portainer-deploy` also deploys a stack created from a compose file (not a Git repository), sending
+  the stored file back unchanged.
+
 ### Changed
 - The central artifact policy is optional for now: `artifact-managed` and `managed` default to `false`, and
   no repository is forced to have `SUBZERODEV_ARTIFACT_POLICY`. Enforcement returns with the move to

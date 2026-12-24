@@ -67,7 +67,7 @@ Complete caller workflows are in [examples/](examples).
 | [`branch-tip-gate`](actions/branch-tip-gate/README.md) | Holds back a branch build that is no longer the branch head, so an older run cannot overwrite `latest`. |
 | [`image-push`](actions/image-push/README.md) | Pushes every tag of a local image, reports the digest and optionally signs it with cosign. |
 | [`webhook-deploy`](actions/webhook-deploy/README.md) | Calls a redeploy webhook with retries, then waits until a health URL serves the new build. |
-| [`portainer-deploy`](actions/portainer-deploy/README.md) | Pins a Portainer Git stack's image variable to a digest, redeploys it, then waits until the site reports the commit. |
+| [`portainer-deploy`](actions/portainer-deploy/README.md) | Pins a Portainer stack's image variable to a digest, redeploys it, then waits until the site reports the commit. |
 | [`infra-deploy`](actions/infra-deploy/README.md) | Asks the Infra repository to deploy an image digest, waits for that run and mirrors its result, so Portainer secrets stay in Infra. |
 | [`settings-bootstrap`](actions/settings-bootstrap/README.md) | Splits a running Portainer stack's settings into a public settings file and one JSON secret. |
 | [`tofu`](actions/tofu/README.md) | Plans an OpenTofu root into a saved plan shown in the job summary, or applies such a plan exactly as it was made. |
