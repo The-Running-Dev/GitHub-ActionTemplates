@@ -80,6 +80,21 @@ uncertainty stops cleanup and preserves pending artifacts for their normal expir
 `actions: write` and `contents: read` on the isolated cleanup job only. Historical artifacts,
 durable evidence and signed recovery files are outside this deletion workflow.
 
+## Signed staging, historical artifacts and organisation retention
+
+Signed staging is not disposable CI output. Remove an uploaded release copy only after the
+intended release is confirmed published with the exact expected asset set and verified
+SHA-256 contents, or after a digest-verified durable private archive has been confirmed.
+Failed or incomplete drafts keep their original signed bytes. A date or a green build alone
+cannot authorize release cleanup.
+
+Existing artifacts keep their original expiry. Historical cleanup must use an audited
+allowlist, verify run and evidence identity, and archive irreplaceable material before
+deletion.
+
+Do not shorten the organisation's workflow and log retention to one day, because that also
+affects evidence. Set an explicit lifetime on each artifact instead.
+
 ## Legacy v2 contract
 
 | Output | Default | Upload failure |
