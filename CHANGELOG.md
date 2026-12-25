@@ -6,7 +6,11 @@ section for its version.
 
 ## [Unreleased]
 
+## [2.11.0] - 2026-12-25
+
 ### Added
+- `artifact-upload` and `artifact-cleanup` actions for governed artifact uploads and verified handoff
+  cleanup, used by the reusable workflows, and a policy checker under `tools/artifact-check`.
 - `portainer-deploy` also deploys a stack created from a compose file (not a Git repository), sending
   the stored file back unchanged.
 - `docs-build`: the bundled template now pins `subzerodev-platform-ui-masthead` 0.0.5 (was 0.0.3), whose
