@@ -9,6 +9,9 @@ section for its version.
 ### Added
 - `portainer-deploy` also deploys a stack created from a compose file (not a Git repository), sending
   the stored file back unchanged.
+- `docs-build`: the bundled template now pins `subzerodev-platform-ui-masthead` 0.0.5 (was 0.0.3), whose
+  SubZeroDev preset has a higher-contrast divider. A site that does not import it is unaffected.
+  Version 0.0.5 is exempt from pnpm's 24-hour release-age wait.
 
 ### Changed
 - The central artifact policy is optional for now: `artifact-managed` and `managed` default to `false`, and
