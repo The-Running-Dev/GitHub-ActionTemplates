@@ -1,0 +1,87 @@
+name: Rust CI
+
+# Builds, tests and lints a Cargo project on each operating system. A final `Result` job gives
+# branch protection one check to require, whatever the matrix.
+#
+# The caller grants `contents: read`. See docs/rust-ci.md.
+
+on:
+  workflow_call:
+    inputs:
+      working-directory:
+        description: Cargo project folder, relative to the repository root.
+        type: string
+        default: .
+      toolchain:
+        description: Rust toolchain, for example `stable` or `1.90.0`.
+        type: string
+        default: stable
+      os:
+        description: Runner labels as a JSON list, e.g. `'["ubuntu-latest", "windows-latest"]'`.
+        type: string
+        default: '["ubuntu-latest"]'
+      gates-file:
+        description: Gates file checked against the workflows that call this library (see docs/gates.md). Skipped when the file does not exist; empty turns the check off.
+        type: string
+        default: .github/gates.json
+      fetch-depth:
+        description: Commits to fetch; 0 fetches all history.
+        type: number
+        default: 1
+      submodules:
+        description: '`true`, `recursive` or `false`, as for actions/checkout.'
+        type: string
+        default: 'false'
+      timeout-minutes:
+        description: Timeout of each test job.
+        type: number
+        default: 30
+      utility-runs-on:
+        description: Runner label for the Result job.
+        type: string
+        default: ubuntu-latest
+
+permissions: {}
+
+jobs:
+  test:
+    name: Test (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: ${{ inputs.timeout-minutes }}
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        os: ${{ fromJSON(inputs.os) }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: ${{ inputs.fetch-depth }}
+          submodules: ${{ inputs.submodules }}
+          persist-credentials: false
+
+      # Once per run: the check reads the caller's workflows, which no matrix entry changes.
+      - name: Gates
+        if: strategy.job-index == 0 && inputs.gates-file != '' && hashFiles(inputs.gates-file) != ''
+        uses: $/actions/gates
+        with:
+          file: ${{ inputs.gates-file }}
+
+      - name: Build, test and lint
+        uses: $/actions/rust-check
+        with:
+          path: ${{ inputs.working-directory }}
+          toolchain: ${{ inputs.toolchain }}
+
+  result:
+    name: Result
+    needs: test
+    if: always()
+    runs-on: ${{ inputs.utility-runs-on }}
+    timeout-minutes: 5
+    permissions: {}
+    steps:
+      - uses: $/actions/needs-gate
+        with:
+          needs: ${{ toJSON(needs) }}

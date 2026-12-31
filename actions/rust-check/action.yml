@@ -1,0 +1,22 @@
+name: Rust check
+description: Build a Cargo project in release mode, run its tests and lint it with Clippy, treating warnings as errors.
+author: The-Running-Dev
+
+inputs:
+  path:
+    description: Cargo project folder, relative to the workspace.
+    required: false
+    default: .
+  toolchain:
+    description: Rust toolchain to install with rustup and use, for example `stable` or `1.90.0`.
+    required: false
+    default: stable
+
+runs:
+  using: composite
+  steps:
+    - shell: pwsh
+      env:
+        INPUT_PATH: ${{ inputs.path }}
+        INPUT_TOOLCHAIN: ${{ inputs.toolchain }}
+      run: '& (Join-Path $env:GITHUB_ACTION_PATH rust-check.ps1)'

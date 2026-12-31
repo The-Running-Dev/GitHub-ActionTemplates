@@ -17,6 +17,7 @@ contract](docs/artifact-storage.md), [policy checker](docs/artifact-policy-gate.
 | [`docs.yml`](docs/docs.md) | Builds a Docusaurus site and deploys it to GitHub Pages from the default branch and tags. |
 | [`pages.yml`](docs/pages.md) | Builds a static site or single-page app with Node and deploys it to GitHub Pages, with the base path and build variables set. |
 | [`node-ci.yml`](docs/node-ci.md) | Runs a Node project's scripts on an OS × Node matrix, with test report, coverage gate and clean-tree check. |
+| [`rust-ci.yml`](docs/rust-ci.md) | Builds, tests and lints (Clippy) a Cargo project on each OS. |
 | [`pwsh-ci.yml`](docs/pwsh-ci.md) | Syntax-checks PowerShell files, optionally runs PSScriptAnalyzer, and runs Pester with coverage on each OS. |
 | [`electron-package.yml`](docs/electron-package.md) | Packages an Electron app on each OS, runs the repository's checks of the packages, and publishes them as one GitHub release from tags. |
 | [`npm-package.yml`](docs/npm-package.md) | Tests and packs an npm package, publishes it from tags (npmjs or GitHub Packages) and creates the GitHub release. |
@@ -48,6 +49,7 @@ Complete caller workflows are in [examples/](examples).
 | [`run-scripts`](actions/run-scripts/README.md) | Runs repository scripts by path, in order, failing on the first failure. |
 | [`changelog`](actions/changelog/README.md) | Writes a Markdown changelog page from the git history, with pull request links. |
 | [`node-scripts`](actions/node-scripts/README.md) | Installs a Node project and runs its scripts in order, after building its local dependencies; optionally provides Chromium or Chrome. |
+| [`rust-check`](actions/rust-check/README.md) | Builds, tests and lints a Cargo project. |
 | [`pwsh-check`](actions/pwsh-check/README.md) | Parses PowerShell files for syntax errors and optionally runs PSScriptAnalyzer, annotating each problem. |
 | [`pester`](actions/pester/README.md) | Runs Pester 5 or 6 at a pinned version with results and coverage; fails when no tests ran. |
 | [`test-report`](actions/test-report/README.md) | Summarises JUnit, NUnit and TRX results in the job summary and annotates failures. |
@@ -156,7 +158,7 @@ public issue.
 ## Documentation
 
 - [docs/docs.md](docs/docs.md): the documentation workflow.
-- [docs/node-ci.md](docs/node-ci.md), [docs/pwsh-ci.md](docs/pwsh-ci.md),
+- [docs/node-ci.md](docs/node-ci.md), [docs/pwsh-ci.md](docs/pwsh-ci.md), [docs/rust-ci.md](docs/rust-ci.md),
   [docs/npm-package.md](docs/npm-package.md): the Node, PowerShell and npm package workflows.
 - [docs/container.md](docs/container.md): the container image workflow.
 - [docs/dotnet.md](docs/dotnet.md): the .NET workflow.
