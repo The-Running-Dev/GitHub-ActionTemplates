@@ -6,6 +6,8 @@ section for its version.
 
 ## [Unreleased]
 
+## [2.12.0] - 2026-12-31
+
 ### Added
 - `rust-ci.yml` reusable workflow and `rust-check` action: release build, tests and Clippy.
 - `npm-package.yml`: `github-packages` also publishes the packed tarball to GitHub Packages, with its own
