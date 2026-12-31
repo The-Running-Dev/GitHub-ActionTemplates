@@ -781,3 +781,49 @@ Describe 'publish-release' {
         $result.Gh | Should -BeNullOrEmpty
     }
 }
+
+Describe 'rust-check' {
+    BeforeAll {
+        $script:Crate = New-Workspace 'crate'
+        Set-File (Join-Path $Crate 'Cargo.toml') '[package]'
+
+        function Invoke-RustCheck([hashtable] $Environment = @{}) {
+            $log = New-Workspace 'log'
+            $Environment['PATH'] = "$Stubs$([System.IO.Path]::PathSeparator)$env:PATH"
+            $Environment['STUB_LOG'] = $log
+            $result = Invoke-Action 'rust-check' $Crate $Environment
+            $file = Join-Path $log 'rust.txt'
+            $result | Add-Member -NotePropertyName Calls -NotePropertyValue @(if (Test-Path $file) { Get-Content $file }) -PassThru
+        }
+    }
+
+    It 'installs the toolchain, then builds, tests and lints with it' {
+        $result = Invoke-RustCheck @{ INPUT_TOOLCHAIN = '1.90.0' }
+
+        $result.ExitCode | Should -Be 0 -Because $result.Log
+        $result.Calls | Should -Be @(
+            'rustup toolchain install 1.90.0 --profile minimal --component clippy'
+            'cargo +1.90.0 build --release'
+            'cargo +1.90.0 test'
+            'cargo +1.90.0 clippy --all-targets -- -D warnings'
+        )
+    }
+
+    It 'stops at the first failing command' {
+        $result = Invoke-RustCheck @{ STUB_CARGO_FAIL = 'test' }
+
+        $result.ExitCode | Should -Not -Be 0
+        $result.Calls[-1] | Should -Be 'cargo +stable test'
+    }
+
+    It 'rejects <Name>' -ForEach @(
+        @{ Name = 'a folder without Cargo.toml'; Environment = @{ INPUT_PATH = 'nope' }; Message = 'has no Cargo.toml' }
+        @{ Name = 'a toolchain that is not a name'; Environment = @{ INPUT_TOOLCHAIN = 'stable --offline' }; Message = 'is not a rustup toolchain name' }
+    ) {
+        $result = Invoke-RustCheck $Environment.Clone()
+
+        $result.ExitCode | Should -Not -Be 0
+        Get-Flat $result.Log | Should -Match ([regex]::Escape($Message))
+        $result.Calls | Should -BeNullOrEmpty
+    }
+}

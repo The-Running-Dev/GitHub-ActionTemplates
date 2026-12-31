@@ -210,6 +210,15 @@ jobs:
         shell: pwsh
         run: ./scripts/Test-SiteArtifacts.ps1
 
+  rust-ci:
+    name: Rust CI
+    permissions:
+      contents: read
+    uses: $/.github/workflows/rust-ci.yml
+    with:
+      working-directory: tests/fixtures/rust-app
+      os: '["ubuntu-latest", "windows-latest"]'
+
   node-ci:
     name: Node CI
     permissions:

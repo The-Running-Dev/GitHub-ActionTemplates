@@ -86,6 +86,7 @@ tag (`git tag v1.2.3 && git push origin v1.2.3`).
 | `github-packages` | `false` | Also publish the same tarball to GitHub Packages, when `registry` is another registry. |
 | `access` | | `public` or `restricted`. Empty uses the package.json `publishConfig` or the npm default. A new scoped package on npmjs needs `public`. |
 | `provenance` | `true` | Publish with a provenance statement (npmjs and public repositories only). |
+| `environment` | | Environment the publish jobs run in, for approvals and environment secrets. Empty uses none. A trusted publisher that names an environment needs it here. |
 | `dist-tag` | | Empty uses `next` for prereleases and `latest` otherwise. |
 | `github-release` | `true` | Create the GitHub release for a tag build. |
 | `changelog` | `CHANGELOG.md` | CHANGELOG with the release notes, from the repository root. |

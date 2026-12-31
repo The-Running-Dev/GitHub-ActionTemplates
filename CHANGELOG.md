@@ -7,8 +7,10 @@ section for its version.
 ## [Unreleased]
 
 ### Added
+- `rust-ci.yml` reusable workflow and `rust-check` action: release build, tests and Clippy.
 - `npm-package.yml`: `github-packages` also publishes the packed tarball to GitHub Packages, with its own
   optional `GITHUB_PACKAGES_TOKEN` secret.
+- `npm-package.yml`: `environment` input for the publish jobs.
 
 ## [2.11.0] - 2026-12-25
 
