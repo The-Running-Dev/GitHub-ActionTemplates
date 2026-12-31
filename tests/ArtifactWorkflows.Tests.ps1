@@ -41,6 +41,12 @@ Describe 'Required artifact transports' {
         $Uploader | Should -Match 'uses: actions/upload-pages-artifact@[0-9a-f]{40}'
         $Uploader | Should -Match 'steps.pages.outputs.artifact_id'
     }
+    It 'runs both npm publish jobs in the environment the caller names, or none' {
+        $workflow = Get-Content -Raw (Join-Path $PSScriptRoot '../.github/workflows/npm-package.yml')
+        $workflow | Should -Match "environment:\s+description:[\s\S]*?type: string\s+default: ''"
+        [regex]::Matches($workflow, '(?m)^    environment: \$\{\{ inputs\.environment \}\}$').Count | Should -Be 2
+    }
+
     It 'publishes the packed tarball to GitHub Packages as well only on request, without the npm token or OIDC' {
         $workflow = Get-Content (Join-Path $WorkflowRoot 'npm-package.yml') -Raw
         $job = [regex]::Match($workflow, '(?ms)^  publish-github-packages:.*?(?=^  release:)').Value

@@ -80,6 +80,10 @@ on:
           name must be scoped to the account that receives it. No provenance there.
         type: boolean
         default: false
+      environment:
+        description: Environment the publish jobs run in, for approvals and environment secrets. Empty uses none.
+        type: string
+        default: ''
       dist-tag:
         description: dist-tag to publish under. Empty uses `next` for prereleases and `latest` otherwise.
         type: string
@@ -239,6 +243,7 @@ jobs:
       (inputs.publish-prereleases && needs.build.outputs.is-default-branch == 'true'))
     runs-on: ${{ inputs.utility-runs-on }}
     timeout-minutes: 15
+    environment: ${{ inputs.environment }}
     permissions:
       contents: read
       id-token: write
@@ -282,6 +287,7 @@ jobs:
       (inputs.publish-prereleases && needs.build.outputs.is-default-branch == 'true'))
     runs-on: ${{ inputs.utility-runs-on }}
     timeout-minutes: 15
+    environment: ${{ inputs.environment }}
     permissions:
       contents: read
       packages: write
