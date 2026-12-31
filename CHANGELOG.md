@@ -6,6 +6,10 @@ section for its version.
 
 ## [Unreleased]
 
+### Added
+- `npm-package.yml`: `github-packages` also publishes the packed tarball to GitHub Packages, with its own
+  optional `GITHUB_PACKAGES_TOKEN` secret.
+
 ## [2.11.0] - 2026-12-25
 
 ### Added

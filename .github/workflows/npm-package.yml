@@ -74,6 +74,12 @@ on:
         description: Publish with a provenance statement (npmjs only).
         type: boolean
         default: true
+      github-packages:
+        description: >-
+          Also publish the same tarball to GitHub Packages, when `registry` is another registry. The package
+          name must be scoped to the account that receives it. No provenance there.
+        type: boolean
+        default: false
       dist-tag:
         description: dist-tag to publish under. Empty uses `next` for prereleases and `latest` otherwise.
         type: string
@@ -121,6 +127,11 @@ on:
     secrets:
       NPM_TOKEN:
         description: npm automation token. Without it npmjs uses trusted publishing and GitHub Packages uses `github.token`.
+        required: false
+      GITHUB_PACKAGES_TOKEN:
+        description: >-
+          Token for the `github-packages` publish only. Without it that publish uses `github.token`, which
+          writes packages under the repository owner's scope. For another scope, a classic token with `write:packages`.
         required: false
     outputs:
       version:
@@ -260,12 +271,52 @@ jobs:
           provenance: ${{ inputs.provenance }}
           dist-tag: ${{ inputs.dist-tag }}
 
+  # A job of its own, so re-running a failed GitHub Packages publish does not publish to
+  # `registry` again, which would refuse the version it already has.
+  publish-github-packages:
+    name: Publish to GitHub Packages
+    needs: build
+    if: >-
+      inputs.publish && inputs.github-packages && !contains(inputs.registry, 'npm.pkg.github.com') &&
+      (needs.build.outputs.is-tag == 'true' ||
+      (inputs.publish-prereleases && needs.build.outputs.is-default-branch == 'true'))
+    runs-on: ${{ inputs.utility-runs-on }}
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      packages: write
+    concurrency:
+      group: npm-publish-github-packages-${{ github.repository }}
+      cancel-in-progress: false
+    steps:
+      - name: Node
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: ${{ inputs.node-version }}
+          package-manager-cache: false
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: ${{ inputs.artifact-name }}
+          path: dist-package
+
+      - name: Publish
+        uses: $/actions/npm-publish
+        with:
+          tarball: dist-package/*.tgz
+          registry: https://npm.pkg.github.com
+          token: ${{ secrets.GITHUB_PACKAGES_TOKEN || github.token }}
+          access: ${{ inputs.access }}
+          provenance: false
+          dist-tag: ${{ inputs.dist-tag }}
+
   release:
     name: GitHub release
-    needs: [build, publish]
+    needs: [build, publish, publish-github-packages]
     if: >-
       !cancelled() && inputs.github-release && needs.build.result == 'success' &&
-      needs.build.outputs.is-tag == 'true' && contains(fromJSON('["success", "skipped"]'), needs.publish.result)
+      needs.build.outputs.is-tag == 'true' && contains(fromJSON('["success", "skipped"]'), needs.publish.result) &&
+      contains(fromJSON('["success", "skipped"]'), needs.publish-github-packages.result)
     runs-on: ${{ inputs.utility-runs-on }}
     timeout-minutes: 15
     permissions:

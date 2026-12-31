@@ -41,6 +41,19 @@ Describe 'Required artifact transports' {
         $Uploader | Should -Match 'uses: actions/upload-pages-artifact@[0-9a-f]{40}'
         $Uploader | Should -Match 'steps.pages.outputs.artifact_id'
     }
+    It 'publishes the packed tarball to GitHub Packages as well only on request, without the npm token or OIDC' {
+        $workflow = Get-Content (Join-Path $WorkflowRoot 'npm-package.yml') -Raw
+        $job = [regex]::Match($workflow, '(?ms)^  publish-github-packages:.*?(?=^  release:)').Value
+        $workflow | Should -Match 'github-packages:\s+description:[\s\S]*?type: boolean\s+default: false'
+        $job | Should -Match "inputs\.publish && inputs\.github-packages && !contains\(inputs\.registry, 'npm\.pkg\.github\.com'\)"
+        $job | Should -Match 'needs: build\s'
+        $job | Should -Match 'name: \$\{\{ inputs\.artifact-name \}\}'
+        $job | Should -Match 'registry: https://npm\.pkg\.github\.com'
+        $job | Should -Match 'token: \$\{\{ secrets\.GITHUB_PACKAGES_TOKEN \|\| github\.token \}\}'
+        $job | Should -Not -Match 'NPM_TOKEN|id-token'
+        $workflow | Should -Match 'needs: \[build, publish, publish-github-packages\]'
+        $workflow | Should -Match 'needs\.publish-github-packages\.result'
+    }
     It 'keeps raw artifact upload inside the managed adapter' {
         $workflows = Get-ChildItem -LiteralPath $WorkflowRoot -Filter '*.yml' | Get-Content -Raw
         ($workflows -join [Environment]::NewLine) | Should -Not -Match 'uses: actions/upload-(pages-)?artifact@'
