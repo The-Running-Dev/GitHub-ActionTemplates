@@ -17,7 +17,8 @@ The version comes from package.json ([`version`](../actions/version/README.md) w
 |---|---|
 | `Build` | Checkout, Node, version, `pre-build`, install and `scripts`, `post-build`, [`npm-pack`](../actions/npm-pack/README.md), required publishing transfer or opted-in tarball upload. |
 | `Publish` | [`npm-publish`](../actions/npm-publish/README.md) with the tarball from `Build`. |
-| `GitHub release` | [`github-release`](../actions/github-release/README.md): notes from the tag's CHANGELOG section, tarball attached. Skipped when `Publish` failed. |
+| `Publish to GitHub Packages` | Only with `github-packages`: the same tarball, to GitHub Packages. |
+| `GitHub release` | [`github-release`](../actions/github-release/README.md): notes from the tag's CHANGELOG section, tarball attached. Skipped when either publish job failed. |
 
 ## Set up
 
@@ -28,6 +29,7 @@ The version comes from package.json ([`version`](../actions/version/README.md) w
    | npmjs, trusted publishing (recommended) | On npmjs.com, under the package's **Settings → Trusted publishing**, add GitHub Actions with the repository and **your** workflow file name (for example `release.yml`), not `npm-package.yml`. No secret needed. The first version must be published by hand or with a token. |
    | npmjs, token | Create an automation token and store it as the `NPM_TOKEN` repository secret. |
    | GitHub Packages | `registry: https://npm.pkg.github.com`. The package name must be scoped to the repository owner (`@owner/name`). No secret needed. |
+   | Both npmjs and GitHub Packages | Set up npmjs as above, and `github-packages: true`. One tarball goes to both, so its name is scoped. When the scope is not the repository owner, pass a classic token with `write:packages` as the `GITHUB_PACKAGES_TOKEN` secret. The npmjs publish never receives it. |
 
 2. Keep a `CHANGELOG.md` with a `## [x.y.z]` section for each release, or delete it to let
    GitHub generate the notes.
@@ -81,6 +83,7 @@ tag (`git tag v1.2.3 && git push origin v1.2.3`).
 | `publish` | `true` | Publish tag builds. `false` only builds and packs. |
 | `publish-prereleases` | `false` | Also publish default-branch builds as prereleases under `next`. |
 | `registry` | `https://registry.npmjs.org` | `https://npm.pkg.github.com` publishes to GitHub Packages. |
+| `github-packages` | `false` | Also publish the same tarball to GitHub Packages, when `registry` is another registry. |
 | `access` | | `public` or `restricted`. Empty uses the package.json `publishConfig` or the npm default. A new scoped package on npmjs needs `public`. |
 | `provenance` | `true` | Publish with a provenance statement (npmjs and public repositories only). |
 | `dist-tag` | | Empty uses `next` for prereleases and `latest` otherwise. |
@@ -98,13 +101,14 @@ tag (`git tag v1.2.3 && git push origin v1.2.3`).
 | Secret | Description |
 |---|---|
 | `NPM_TOKEN` | npm automation token. Without it npmjs uses trusted publishing and GitHub Packages uses `github.token`. |
+| `GITHUB_PACKAGES_TOKEN` | Token for the `github-packages` publish. Without it that publish uses `github.token`. |
 
 ## Outputs
 
 | Name | Description |
 |---|---|
 | `version` | Package version that was built. |
-| `published` | `true` when the package was published. |
+| `published` | `true` when the package was published to `registry`. |
 | `release-url` | GitHub release URL, empty when no release was created. |
 
 See [artifact storage and v2 migration](artifact-storage.md) for defaults, required consumers and expiry.
